@@ -1,5 +1,15 @@
 <!DOCTYPE html>
-<!-- 非中文项目请同步替换 lang 及顶栏/外壳控件文案；纯后端/CLI/SDK 无 GUI 需求可将右侧原型区按需降级为流程图与契约看板 -->
+<!--
+  [重要！q-idea 外壳骨架说明]
+  1. 本文件仅提供「顶栏 + 左侧 PRD 文档 + 分栏拖拽 + 双向联动高亮引擎」外壳。
+  2. 当目标项目是【已有前端/全栈项目】或【用户显式指定了目标 UI 组件库（含跨项目重构）】时，严禁照抄下方 #protoCanvas 内的通用原生 HTML 占位样式！
+     优先遵循用户指定组件库，并实际读取目标落地项目的 package.json、主题配置/style.css、layouts/* 与既有业务页面源码：
+     - 模式 A（首选）：在 #protoCanvas 内挂载目标项目真实的 UI 组件库 CDN 运行时（如 Vue 3 + Naive UI / Element Plus、React + AntD），
+       原样透传项目 themeOverrides / Token，并将 Drawer / Modal 挂载点指向 to="#protoCanvas"（防止全屏遮住左侧 PRD），
+       通过注册 window.__PROTO_API__ = { switchView, switchState, openDrawer, closeDrawer } 与左侧 PRD 联动；
+     - 模式 B（shadcn / Tailwind 自研 / 离线 CSP）：1:1 拷贝项目真实 CSS 变量、应用布局外壳与组件变体样式（按钮 secondary/text、表格 bordered/striped 等）。
+  3. 下方 #protoCanvas 内的中性占位示例仅适用于【0→1 空项目】；【纯后端/CLI/SDK 无 GUI 需求】请按需替换为流程图与契约看板；非中文项目请同步替换 lang 与顶栏文案。
+-->
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
@@ -80,6 +90,14 @@
       display: flex;
       flex-direction: column;
       min-width: 0;
+      overflow: hidden;
+      position: relative;
+    }
+    #protoCanvas {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
       overflow: hidden;
       position: relative;
     }
@@ -278,7 +296,7 @@
               <span class="font-medium text-slate-900">抽屉式详情查看与全文复制</span>
               <span class="text-[11px] font-mono font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">REQ-03</span>
             </div>
-            <p class="text-xs text-slate-600 leading-relaxed">点击行内主体或「查看」滑出右侧抽屉，完整展示长标题与说明并支持一键复制单号。</p>
+            <p class="text-xs text-slate-600 leading-relaxed">点击操作列唯一详情入口「查看」滑出右侧抽屉，完整展示长标题与说明并支持一键复制单号。</p>
           </div>
 
           <div data-req-link="REQ-04" data-target-view="form" class="req-card cursor-pointer rounded-lg border border-slate-200 p-3 hover:border-brand-500 transition">
@@ -362,14 +380,20 @@ stateDiagram-v2
     <!-- 拖拽分隔条 -->
     <div id="resizer" class="resizer"></div>
 
-    <!-- 右侧：实时可交互原型 -->
+    <!-- 右侧：实时可交互原型外壳 -->
     <section id="protoPane" class="flex-1 flex flex-col min-w-0 bg-slate-100 overflow-hidden relative">
+      <!--
+        #protoCanvas：目标项目真实 UI 挂载区（UI 组件库 Drawer/Modal 请指定挂载到此容器内，如 Naive UI to="#protoCanvas" :trap-focus="false"）。
+        已有前端项目请将 #protoCanvas 内部替换为项目真实布局外壳（如侧栏+主工作区）与真实组件库渲染，不要保留下方 0→1 示例窄卡片！
+      -->
+      <div id="protoCanvas" class="flex-1 flex flex-col min-h-0 overflow-hidden relative">
 
-      <!-- 原型内部子视图切换栏（多页面/多步骤需求适用） -->
+      <!-- 原型演示外壳：多页面预览切换栏（非业务页面内导航，与页面内业务按钮区分命名） -->
       <div class="h-10 shrink-0 bg-slate-200/70 border-b border-slate-200 px-4 flex items-center justify-between gap-2 text-xs">
-        <div class="flex items-center gap-1">
-          <button data-proto-view="list" class="proto-view-tab px-2.5 py-1 rounded bg-white text-slate-900 font-medium shadow-sm">申请列表</button>
-          <button data-proto-view="form" class="proto-view-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900">新建申请</button>
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-500 select-none">页面预览</span>
+          <button data-proto-view="list" class="proto-view-tab px-2.5 py-1 rounded bg-white text-slate-900 font-medium shadow-sm">列表视图</button>
+          <button data-proto-view="form" class="proto-view-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900">表单视图</button>
         </div>
         <span id="toastTip" class="text-brand-600 font-medium hidden"></span>
       </div>
@@ -423,14 +447,14 @@ stateDiagram-v2
               </table>
             </div>
 
-            <!-- 空态（自动区分：首次无数据 vs 筛选无结果） -->
+            <!-- 空态（自动区分：首次无数据仅引导页头既有新建按钮，不重复放按钮；筛选无结果提供唯一的清空筛选按钮） -->
             <div id="stateEmpty" data-req="REQ-05" class="hidden py-16 px-6 text-center">
               <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
                 <i data-lucide="inbox" class="w-5 h-5"></i>
               </div>
               <p id="emptyTitle" class="text-sm font-medium text-slate-800 mb-1">还没有采购申请</p>
-              <p id="emptyDesc" class="text-xs text-slate-500 mb-4">发起第一笔采购申请后，可在这里跟踪审核与财务复核进度</p>
-              <button id="emptyActionBtn" data-empty-action="create" class="h-8 px-3 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700">新建申请</button>
+              <p id="emptyDesc" class="text-xs text-slate-500">点击右上角「新建申请」即可发起第一笔采购，并在此跟踪审核进度</p>
+              <button id="resetFilterBtn" class="hidden mt-4 h-8 px-3 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700">清空筛选</button>
             </div>
 
             <!-- 加载态 -->
@@ -458,11 +482,10 @@ stateDiagram-v2
             </div>
           </div>
 
-          <!-- 子视图 B：新建申请表单（演示表单保留精简字段 Label，不靠 placeholder 硬撑） -->
+          <!-- 子视图 B：新建申请表单（保留精简字段 Label；仅在底部保留唯一「取消」返回入口，页头不重复放返回按钮） -->
           <div id="viewForm" data-req="REQ-04" class="hidden">
-            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+            <div class="px-5 py-4 border-b border-slate-200">
               <h2 class="text-base font-semibold text-slate-900">新建采购申请</h2>
-              <button id="backToListBtn" class="text-xs text-slate-500 hover:text-slate-800">返回列表</button>
             </div>
             <form id="createForm" class="p-5 space-y-4 max-w-lg">
               <div>
@@ -510,6 +533,7 @@ stateDiagram-v2
           <button id="approveBtn" class="h-8 px-3 rounded-md bg-brand-600 text-xs font-medium text-white hover:bg-brand-700">同意</button>
         </div>
       </div>
+      </div>
     </section>
 
     <!-- 规则浮动气泡（置于 <main> 层级，跨分栏与窄屏 Tab 切换保持可见） -->
@@ -533,7 +557,7 @@ stateDiagram-v2
     const REQ_META = {
       'REQ-01': { title: '快速检索与状态切换', desc: '顶部状态分段控件 + 搜索框，实时过滤单号或名称，无多余前置描述标签。', view: 'list', state: 'default' },
       'REQ-02': { title: '高密度单行列表与列序', desc: '列按认知顺序排列，单元格全部单行不折行，表头与内容对齐一致，固定操作列悬停背景同步。', view: 'list', state: 'default' },
-      'REQ-03': { title: '抽屉式详情与全文可复制', desc: '点击主体或「查看」滑出抽屉，完整显示列表中被截断的长标题与说明，支持一键复制单号。', view: 'list', state: 'default', drawer: 'CG-20261229-01' },
+      'REQ-03': { title: '抽屉式详情与全文可复制', desc: '点击操作列唯一的「查看」入口滑出抽屉，完整显示列表中被截断的长标题与说明，支持一键复制单号。', view: 'list', state: 'default', drawer: 'CG-20261229-01' },
       'REQ-04': { title: '新建表单与金额分流提示', desc: '数据录入态保留清晰精简的字段名，金额达到 50,000 元即时提示需经过财务复核。', view: 'form' },
       'REQ-05': { title: '空态与异常兜底', desc: '用自然人话提示无结果或网络异常，并提供「清空筛选 / 重新加载」一键恢复入口。', view: 'list', state: 'empty' },
       'BR-01': { title: '大额自动进入财务复核', desc: '当申请金额 ≥ 50,000 元时，部门审核通过后自动流转至「待财务复核」；未配置复核人则转部门主管。', view: 'list', state: 'default' },
@@ -664,7 +688,7 @@ stateDiagram-v2
       tbody.innerHTML = filtered.map(r => `
         <tr class="group hover:bg-slate-50 transition">
           <td class="px-5 py-2.5 max-w-[260px] whitespace-nowrap">
-            <button data-open-id="${esc(r.id)}" class="text-left block w-full truncate font-medium text-slate-900 hover:text-brand-600" title="${esc(r.id)} · ${esc(r.title)}">${esc(r.title)}</button>
+            <span class="block w-full truncate font-medium text-slate-900" title="${esc(r.id)} · ${esc(r.title)}">${esc(r.title)}</span>
           </td>
           <td class="px-4 py-2.5 whitespace-nowrap">
             <span ${r.amount >= 50000 ? 'data-req="BR-01"' : ''} class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_STYLE[r.status] || 'bg-slate-100 text-slate-600'}">${esc(r.status)}</span>
@@ -700,11 +724,9 @@ stateDiagram-v2
       const isInitial = mode === 'initial';
       document.getElementById('emptyTitle').textContent = isInitial ? '还没有采购申请' : '暂时没有符合条件的申请';
       document.getElementById('emptyDesc').textContent = isInitial
-        ? '发起第一笔采购申请后，可在这里跟踪审核与财务复核进度'
-        : '可以清空筛选条件，或直接发起一笔新申请';
-      const btn = document.getElementById('emptyActionBtn');
-      btn.textContent = isInitial ? '新建申请' : '清空筛选';
-      btn.dataset.emptyAction = isInitial ? 'create' : 'reset';
+        ? '点击右上角「新建申请」即可发起第一笔采购，并在此跟踪审核进度'
+        : '可以清空筛选条件后重新查看';
+      document.getElementById('resetFilterBtn').classList.toggle('hidden', isInitial);
     }
 
     function setProtoState(state) {
@@ -800,16 +822,25 @@ stateDiagram-v2
         applyLayout();
       }
 
-      // 2. 自动切换到目标子页面、状态与抽屉
-      setProtoView(targetView);
-      if (targetView === 'list') {
-        if (targetState === 'default' && (currentStatus !== 'all' || document.getElementById('searchInput').value)) {
-          setStatusFilter('all');
-          document.getElementById('searchInput').value = '';
+      // 2. 自动切换到目标子页面、状态与抽屉（优先调用 Vue/React 组件库实例注册的 window.__PROTO_API__）
+      const bridge = window.__PROTO_API__;
+      if (bridge) {
+        if (typeof bridge.switchView === 'function') bridge.switchView(targetView);
+        if (typeof bridge.switchState === 'function') bridge.switchState(targetState);
+        document.getElementById('stateSwitcher').value = targetState;
+        if (targetDrawer && typeof bridge.openDrawer === 'function') bridge.openDrawer(targetDrawer);
+        else if (!targetDrawer && typeof bridge.closeDrawer === 'function') bridge.closeDrawer();
+      } else {
+        setProtoView(targetView);
+        if (targetView === 'list') {
+          if (targetState === 'default' && (currentStatus !== 'all' || document.getElementById('searchInput').value)) {
+            setStatusFilter('all');
+            document.getElementById('searchInput').value = '';
+          }
+          setProtoState(targetState);
+          if (targetDrawer) openDrawer(targetDrawer);
+          else closeDrawer();
         }
-        setProtoState(targetState);
-        if (targetDrawer) openDrawer(targetDrawer);
-        else closeDrawer();
       }
 
       // 3. 高亮左侧对应条目
@@ -819,15 +850,17 @@ stateDiagram-v2
         leftCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
 
-      // 4. 下一帧定位并高亮右侧可见目标元素（getClientRects 兼容普通/absolute/fixed 元素）
+      // 4. 等待双帧（兼容 Vue/React nextTick 与组件库 Drawer/Modal 异步挂载）后定位并高亮右侧可见目标元素
       requestAnimationFrame(() => {
-        const targets = Array.from(document.querySelectorAll('#protoPane [data-req]'))
-          .filter(el => (el.dataset.req || '').split(',').map(s => s.trim()).includes(reqId) && el.getClientRects().length > 0);
-        if (targets.length) {
-          targets.forEach(el => el.classList.add('req-highlight'));
-          targets[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-        showPopover(reqId);
+        requestAnimationFrame(() => {
+          const targets = Array.from(document.querySelectorAll('#protoPane [data-req]'))
+            .filter(el => (el.dataset.req || '').split(',').map(s => s.trim()).includes(reqId) && el.getClientRects().length > 0);
+          if (targets.length) {
+            targets.forEach(el => el.classList.add('req-highlight'));
+            targets[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          showPopover(reqId);
+        });
       });
     }
 
@@ -902,7 +935,6 @@ stateDiagram-v2
       btn.addEventListener('click', () => setProtoView(btn.dataset.protoView));
     });
     document.getElementById('goCreateBtn').addEventListener('click', () => { if (!annotateMode) setProtoView('form'); });
-    document.getElementById('backToListBtn').addEventListener('click', () => setProtoView('list'));
     document.getElementById('cancelFormBtn').addEventListener('click', () => setProtoView('list'));
 
     document.getElementById('fAmount').addEventListener('input', (e) => {
@@ -950,19 +982,19 @@ stateDiagram-v2
     });
 
     document.getElementById('stateSwitcher').addEventListener('change', (e) => {
-      setProtoView('list');
-      setProtoState(e.target.value);
+      if (window.__PROTO_API__ && typeof window.__PROTO_API__.switchState === 'function') {
+        window.__PROTO_API__.switchState(e.target.value);
+      } else {
+        setProtoView('list');
+        setProtoState(e.target.value);
+      }
     });
     document.getElementById('searchInput').addEventListener('input', renderTable);
-    document.getElementById('emptyActionBtn').addEventListener('click', (e) => {
+    document.getElementById('resetFilterBtn').addEventListener('click', () => {
       if (annotateMode) return;
-      if (e.currentTarget.dataset.emptyAction === 'create') {
-        setProtoView('form');
-      } else {
-        setStatusFilter('all');
-        document.getElementById('searchInput').value = '';
-        setProtoState('default');
-      }
+      setStatusFilter('all');
+      document.getElementById('searchInput').value = '';
+      setProtoState('default');
     });
     document.getElementById('jumpToDocBtn').addEventListener('click', () => {
       if (!activeReqId) return;

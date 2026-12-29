@@ -22,25 +22,39 @@
 └───────────────────────────┴───────────────────────────────────────────────────┘
 ```
 
-## 2. 运行载体与外部 CDN / CSP 边界
+## 2. 目标项目组件与视觉风格高保真还原（严禁套用纯原生 HTML 默认皮）
 
-### 2.1 默认模式：独立 `.html` 文件（系统浏览器打开）
-允许引入外部 CDN：
-- Tailwind CSS：`https://cdn.tailwindcss.com`
-- Lucide Icons：`https://unpkg.com/lucide@latest`
-- Mermaid.js：`https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js`
+> **核心红线**：`templates/prd-shell.html` 右侧的 HTML 仅用于演示分栏联动协议！当目标项目是**已有前端/全栈项目**或**用户显式指定了目标 UI 组件库（含跨项目重构场景）**时，右侧 `#protoPane` 画布**必须还原目标组件库与目标项目真实的布局外壳、主题 Token 与 UI 组件形态**，绝不能只改一个主题色而产出粗糙的浏览器原生控件或照搬模板的 `slate` 圆角窄卡片。
 
-**容错与多语言要求（必做）**：
-1. `<style>` 中必须保留基础字体、背景色、`.hidden { display: none !important; }`、`.select-none` 以及顶栏/主体分栏 `flex`、抽屉与气泡浮层定位等**最小骨架兜底样式**，防止外部样式 CDN 慢加载或失败时左右分栏与浮层垂直堆叠崩塌。
-2. `lucide.createIcons()` 与 `mermaid.initialize(...)` 必须放在 `try { ... } catch (e) {}` 中且置于核心业务交互绑定**之后**，确保在严格内网或个别 CDN 超时时，表格/看板渲染、状态切换和 `REQ-XX` 联动依然 100% 可用。
-3. 非中文项目生成 HTML 时，同步将 `<html lang="...">` 及顶栏外壳控件文案（分栏/标注模式/状态名等）替换为目标项目语言。
+按 **「用户显式指定的组件库 / 目标落地项目 > 当前项目自动识别」** 确定目标技术栈后，结合当前运行环境选用以下两种高保真还原模式之一：
 
-### 2.2 受限沙箱 / 离线内网 / 严格 CSP 环境
-当运行在拦截第三方外部 CDN 的内嵌预览沙箱或完全离线内网环境时：
-- 不引入会被拦截的第三方脚本（如 `unpkg`、`jsdelivr`）；
-- 样式使用内联 `<style>`（或宿主环境明确放行的样式源），图标与状态机改用**内联 SVG**，确保零外网依赖下依然完整可交互。
+### 2.1 模式 A：挂载目标项目真实的 UI 组件库 CDN 运行时（常规浏览器环境首选）
+当目标项目使用的 UI 组件库提供成熟的浏览器 UMD 构建包（无需本地打包即可在独立 `.html` 中运行）时，**直接在 `#protoCanvas` 内挂载对应框架与组件库渲染真实组件**：
 
-### 2.3 Mermaid 渲染可见性边界
+| 目标项目技术栈 | 独立 `.html` 推荐引入的组件库 CDN（示例） | 主题与项目风格对齐要点 |
+| :--- | :--- | :--- |
+| **Vue 3 + Naive UI** | `https://unpkg.com/vue@3/dist/vue.global.prod.js`<br>`https://unpkg.com/naive-ui/dist/index.prod.js` | 用 `<n-config-provider :theme-overrides="projectThemeOverrides">` 包裹右侧画布，原样传入从项目 `theme.ts` / `App.vue` 读取的圆角、色值覆盖，并使用真实的 `n-tabs`、`n-data-table`（对齐 `size/bordered/striped`）、`n-button`（对齐 `secondary/text` 变体）、`n-tag`、`n-drawer`、`n-modal`、`n-popover`、`n-cascader` 等组件 |
+| **Vue 3 + Element Plus** | `https://unpkg.com/vue@3/dist/vue.global.prod.js`<br>`https://unpkg.com/element-plus/dist/index.css`<br>`https://unpkg.com/element-plus/dist/index.full.min.js` | 覆盖 `:root` 中的 `--el-color-primary`、`--el-border-radius-base` 等项目自定义变量，真实渲染 `el-tabs`、`el-table`、`el-drawer`、`el-tag`、`el-button` |
+| **Vue 3 + Ant Design Vue** | `vue@3` + `dayjs` + `ant-design-vue/dist/reset.css` + `ant-design-vue/dist/antd.min.js` | 通过 `<a-config-provider :theme="{ token: ... }">` 注入项目真实 Token |
+| **React + Ant Design** | `react@18` + `react-dom@18` + `dayjs` + `antd/dist/antd.min.js`（配合轻量 `htm` 或 Babel standalone） | 通过 `<ConfigProvider theme={{ token: ... }}>` 注入项目真实 Token 与 `size` 密度 |
+
+**挂载真实组件库的 3 条关键护栏（必做）**：
+1. **弹层/抽屉限制在右侧原型容器内（防遮挡左侧 PRD）**：UI 库的 Drawer / Modal 默认会 `Teleport` / `Portal` 到 `document.body` 全屏铺开，遮住左侧 PRD 文档！必须将其挂载点指向右侧画布容器（例如 Naive UI `<n-drawer to="#protoCanvas" :trap-focus="false">`，Element Plus `:append-to="'#protoCanvas'"`，AntD `getContainer={() => document.getElementById('protoCanvas')}`），并为 `#protoCanvas` 保持 `position: relative; overflow: hidden;`。
+2. **`data-req` 标注包裹**：在组件根节点或外层语义容器 `<div data-req="REQ-XX">` 上标注需求编号（避免打在组件内部被吞掉属性的子节点上）。
+3. **脚本容错与联动兼容**：左侧 PRD 外壳与联动引擎（分栏拖拽、窄屏 Tab）保持独立原生 JS 运行；右侧 Vue/React 实例挂载放在 `try/catch` 内，对外暴露 `window.__PROTO_API__ = { switchView, switchState, openDrawer }` 供左侧 `focusReq()` 调用，并在状态变更后等待 `nextTick` + 双帧 `requestAnimationFrame` 再执行高亮滚动。
+
+### 2.2 模式 B：1:1 项目 CSS 变量 + 组件级样式层复刻（Component Skin）
+当目标项目使用的是无单文件 UMD 包的体系（如 **React + shadcn/ui / Radix UI**、**纯 Tailwind CSS v3/v4 自研组件**、**移动端 App / 小程序**），或运行在**离线内网 / 严格 CSP 沙箱**时：
+1. **原样拷贝项目 CSS Token**：将项目 `style.css` / `@theme` / `tailwind.config.*` 中的真实变量（如 `--color-page`、`--color-surface`、`--color-muted`、`--color-primary`、`--color-primary-soft`、圆角、字体与边框色）直接写入 `<style>`（若项目支持亮暗主题，可在原型中同步还原）。
+2. **还原真实应用外壳与容器密度**：参照项目 `layouts/` 与既有业务页源码还原侧边导航栏（或工作台顶栏）与满宽业务画布（如 `h-full px-4 pt-3 pb-2`），**禁止无故套用 `prd-shell.html` 示例中的 `max-w-5xl rounded-xl` 居中窄卡片外壳**。
+3. **编写项目专属组件变体 CSS（Component Skin）**：对照既有业务页源码，精确还原项目的按钮体系（如实心 `primary` vs 12% 透明浅底无边框 `secondary` vs 纯文字 `text`）、紧凑带边框斑马纹表格、微圆角矩形 Tag、筛选浅底卡片、抽屉与弹窗结构，严禁使用简陋粗糙的浏览器默认原生样式。
+
+### 2.3 外部脚本容错与多语言要求（通用必做）
+1. `<style>` 中必须保留基础字体、背景色、`.hidden { display: none !important; }`、`.select-none` 以及顶栏/主体分栏 `flex`、抽屉与气泡浮层定位等**最小骨架兜底样式**。
+2. `lucide.createIcons()`、`mermaid.initialize(...)` 及第三方 UI 库初始化必须放在 `try { ... } catch (e) {}` 中，确保个别 CDN 慢加载时核心布局与 PRD 审阅不崩溃。
+3. 非中文项目生成 HTML 时，同步将 `<html lang="...">` 及顶栏外壳控件文案替换为目标项目语言。
+
+### 2.4 Mermaid 渲染可见性边界
 - Mermaid 状态图/流程图必须放置在**初始可见**的左侧 PRD 文档流中，禁止放入默认隐藏的 Tab 或折叠 `<details>` 内（`display: none` 下 Mermaid 计算的 SVG 宽高可能为 0 导致空白）。
 
 ## 3. 双向联动与隐藏容器自动展开协议
