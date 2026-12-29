@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__PRD_TITLE__ · 可交互 PRD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <script>
+    if (window.tailwind) {
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: {
+                50: '#eff6ff',
+                100: '#dbeafe',
+                500: '#3b82f6',
+                600: '#2563eb',
+                700: '#1d4ed8',
+              }
+            }
+          }
+        }
+      };
+    }
+  </script>
+  <style>
+    :root {
+      --surface: #f8fafc;
+      --panel: #ffffff;
+      --border: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+    }
+
+    /* 基础兜底样式（防外部 CDN 慢加载或失败时布局崩塌） */
+    * { box-sizing: border-box; }
+    .hidden { display: none !important; }
+    body {
+      margin: 0;
+      background: var(--surface);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    /* 防裁切需求高亮（内嵌阴影，紧贴 overflow-hidden 也不会被切边） */
+    .req-highlight {
+      box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
+      background-color: rgba(37, 99, 235, 0.05) !important;
+      position: relative;
+      z-index: 20;
+      animation: reqPulse 1.3s ease-out 1;
+    }
+    @keyframes reqPulse {
+      0% { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 0 rgba(37, 99, 235, 0.45); }
+      100% { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 8px rgba(37, 99, 235, 0); }
+    }
+
+    /* 标注模式（注意：data-req 仅打在容器/按钮上，不直接打在 input/select/tr 等无伪元素或表格行标签上） */
+    .annotate-mode [data-req] {
+      box-shadow: inset 0 0 0 1.5px rgba(37, 99, 235, 0.6);
+      cursor: help !important;
+      position: relative;
+    }
+    .annotate-mode [data-req]:not(input):not(select):not(textarea):not(img)::after {
+      content: attr(data-req);
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1;
+      padding: 2px 5px;
+      border-radius: 999px;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 30;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+    }
+
+    /* 左侧激活条目 */
+    .req-item-active {
+      border-color: var(--accent) !important;
+      background: var(--accent-soft) !important;
+    }
+
+    /* 分栏拖拽条 */
+    .resizer {
+      width: 5px;
+      cursor: col-resize;
+      background: transparent;
+      transition: background 0.15s;
+      flex-shrink: 0;
+    }
+    .resizer:hover, .resizer.dragging {
+      background: rgba(37, 99, 235, 0.35);
+    }
+
+    /* 固定操作列左边缘阴影 */
+    .sticky-action {
+      position: sticky;
+      right: 0;
+      box-shadow: -6px 0 12px -8px rgba(15, 23, 42, 0.14);
+    }
+
+    /* 手机视口模拟外壳 */
+    .viewport-mobile {
+      max-width: 375px !important;
+      border-radius: 24px !important;
+      border-width: 6px !important;
+      border-color: #1e293b !important;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden text-sm">
+
+  <!-- 顶栏 -->
+  <header class="h-12 shrink-0 bg-white border-b border-slate-200 px-4 flex items-center justify-between gap-3 z-40">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-6 h-6 rounded bg-brand-600 text-white flex items-center justify-center text-xs font-bold shrink-0">P</div>
+      <h1 class="font-semibold text-slate-900 truncate">__PRD_TITLE__</h1>
+      <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 whitespace-nowrap">__VERSION__</span>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- 桌面分栏模式 -->
+      <div class="hidden lg:inline-flex items-center bg-slate-100 p-0.5 rounded-md text-xs">
+        <button data-layout="split" class="layout-btn px-2.5 py-1 rounded bg-white text-slate-900 shadow-sm font-medium whitespace-nowrap">分栏</button>
+        <button data-layout="proto" class="layout-btn px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">仅原型</button>
+        <button data-layout="doc" class="layout-btn px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">仅文档</button>
+      </div>
+
+      <!-- 视口尺寸切换 -->
+      <div class="hidden sm:inline-flex items-center bg-slate-100 p-0.5 rounded-md text-xs">
+        <button data-vp="desktop" class="vp-btn px-2 py-1 rounded bg-white text-slate-900 shadow-sm font-medium whitespace-nowrap">桌面</button>
+        <button data-vp="mobile" class="vp-btn px-2 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">手机</button>
+      </div>
+
+      <!-- 标注模式开关 -->
+      <button id="toggleAnnotate" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap">
+        <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+        <span>标注模式</span>
+      </button>
+
+      <!-- 原型状态切换 -->
+      <select id="stateSwitcher" aria-label="原型状态" class="h-7 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
+        <option value="default">正常态</option>
+        <option value="empty">空态</option>
+        <option value="loading">加载态</option>
+        <option value="error">异常态</option>
+      </select>
+    </div>
+  </header>
+
+  <!-- 窄屏 Tab 切换 -->
+  <div id="mobileTabBar" class="lg:hidden flex border-b border-slate-200 bg-white shrink-0">
+    <button data-mobile-tab="doc" class="mobile-tab flex-1 py-2 text-xs font-semibold text-brand-600 border-b-2 border-brand-600">PRD 文档</button>
+    <button data-mobile-tab="proto" class="mobile-tab flex-1 py-2 text-xs font-medium text-slate-600">可交互原型</button>
+  </div>
+
+  <!-- 主体分栏 -->
+  <main class="flex-1 flex min-h-0 overflow-hidden relative">
+
+    <!-- 左侧：结构化 PRD 文档 -->
+    <aside id="docPane" class="bg-white border-r border-slate-200 overflow-y-auto px-5 py-5 space-y-6 shrink-0" style="width: 40%;">
+
+      <!-- 01 背景与目标 -->
+      <section>
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">01 · 背景与目标</h2>
+        <p class="text-slate-700 leading-relaxed">
+          用简洁的 2–3 句话说明当前业务痛点、本次设计要解决的问题，以及衡量成功的业务指标。
+        </p>
+      </section>
+
+      <!-- 02 核心需求（点击自动穿透到对应视图/抽屉/状态） -->
+      <section>
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">02 · 核心需求</h2>
+          <span class="text-xs text-slate-400">点击条目定位右侧原型</span>
+        </div>
+        <div class="space-y-2">
+          <div data-req-link="REQ-01" class="req-card cursor-pointer rounded-lg border border-slate-200 p-3 hover:border-brand-500 transition">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="font-medium text-slate-900">快速检索与状态切换</span>
+              <span class="text-[11px] font-mono font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">REQ-01</span>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">支持按单号或名称实时过滤，顶部直接切换状态，无冗余描述标签。</p>
+          </div>
+
+          <div data-req-link="REQ-02" class="req-card cursor-pointer rounded-lg border border-slate-200 p-3 hover:border-brand-500 transition">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="font-medium text-slate-900">高密度单行列表与合理列序</span>
+              <span class="text-[11px] font-mono font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">REQ-02</span>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">列按「主体 → 状态 → 金额 → 归属 → 更新时间 → 操作」排布，单行展示，截断内容在详情抽屉完整可复制。</p>
+          </div>
+
+          <div data-req-link="REQ-03" data-target-drawer="CG-20261229-01" class="req-card cursor-pointer rounded-lg border border-slate-200 p-3 hover:border-brand-500 transition">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="font-medium text-slate-900">抽屉式详情查看与全文复制</span>
+              <span class="text-[11px] font-mono font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">REQ-03</span>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">点击行内主体或「查看」滑出右侧抽屉，完整展示长标题与说明并支持一键复制单号。</p>
+          </div>
+
+          <div data-req-link="REQ-04" data-target-view="form" class="req-card cursor-pointer rounded-lg border border-slate-200 p-3 hover:border-brand-500 transition">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="font-medium text-slate-900">新建申请表单与金额分流提示</span>
+              <span class="text-[11px] font-mono font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">REQ-04</span>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">录入表单保留精简字段名（不单靠占位符），输入金额 ≥ 5 万时即时提示将进入财务复核。</p>
+          </div>
+
+          <div data-req-link="REQ-05" data-target-state="empty" class="req-card cursor-pointer rounded-lg border border-slate-200 p-3 hover:border-brand-500 transition">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="font-medium text-slate-900">空态与异常兜底</span>
+              <span class="text-[11px] font-mono font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">REQ-05</span>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">空态提供直白下一步引导；异常态用人话说明原因并支持一键重新加载。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 03 业务规则表 -->
+      <section>
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">03 · 业务规则表</h2>
+        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+          <table class="w-full text-xs border-collapse">
+            <thead class="bg-slate-50 text-slate-500">
+              <tr class="border-b border-slate-200">
+                <th class="text-left font-medium px-2.5 py-2 whitespace-nowrap">编号</th>
+                <th class="text-left font-medium px-2.5 py-2 whitespace-nowrap">触发条件</th>
+                <th class="text-left font-medium px-2.5 py-2 whitespace-nowrap">业务动作</th>
+                <th class="text-left font-medium px-2.5 py-2 whitespace-nowrap">异常与兜底</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr data-req-link="BR-01" class="hover:bg-brand-50/40 cursor-pointer">
+                <td class="px-2.5 py-2 font-mono font-semibold text-brand-600 whitespace-nowrap">BR-01</td>
+                <td class="px-2.5 py-2 text-slate-700 whitespace-nowrap">金额 ≥ 50,000 元</td>
+                <td class="px-2.5 py-2 text-slate-700 whitespace-nowrap">自动流转财务复核</td>
+                <td class="px-2.5 py-2 text-slate-500 whitespace-nowrap">无复核人转部门主管</td>
+              </tr>
+              <tr data-req-link="BR-02" data-target-drawer="CG-20261228-09" class="hover:bg-brand-50/40 cursor-pointer">
+                <td class="px-2.5 py-2 font-mono font-semibold text-brand-600 whitespace-nowrap">BR-02</td>
+                <td class="px-2.5 py-2 text-slate-700 whitespace-nowrap">已通过单据申请撤回</td>
+                <td class="px-2.5 py-2 text-slate-700 whitespace-nowrap">仅管理员可撤回</td>
+                <td class="px-2.5 py-2 text-slate-500 whitespace-nowrap">普通成员提示联系管理员</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 04 状态流转图 -->
+      <section>
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">04 · 状态流转图</h2>
+        <div class="border border-slate-200 rounded-lg p-3 bg-slate-50/60 overflow-x-auto">
+          <pre class="mermaid text-xs">
+stateDiagram-v2
+  [*] --> 待提交
+  待提交 --> 待审核: 提交申请
+  待审核 --> 待财务复核: 达到5万元
+  待审核 --> 已通过: 未达5万元并同意
+  待财务复核 --> 已通过: 财务同意
+  待审核 --> 已驳回: 驳回
+  待财务复核 --> 已驳回: 驳回
+  已驳回 --> 待审核: 修改后重提
+  已通过 --> [*]
+          </pre>
+        </div>
+      </section>
+
+      <!-- 05 本次不做 & 待确认 -->
+      <section class="pb-6">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">05 · 本次不做 / 待确认</h2>
+        <ul class="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
+          <li>本次不做：跨部门合并付款与自定义导出字段。</li>
+          <li>待确认：驳回后是否同时抄送申请人直属主管？</li>
+        </ul>
+      </section>
+    </aside>
+
+    <!-- 拖拽分隔条 -->
+    <div id="resizer" class="resizer"></div>
+
+    <!-- 右侧：实时可交互原型 -->
+    <section id="protoPane" class="flex-1 flex flex-col min-w-0 bg-slate-100 overflow-hidden relative">
+
+      <!-- 原型内部子视图切换栏（多页面/多步骤需求适用） -->
+      <div class="h-10 shrink-0 bg-slate-200/70 border-b border-slate-200 px-4 flex items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-1">
+          <button data-proto-view="list" class="proto-view-tab px-2.5 py-1 rounded bg-white text-slate-900 font-medium shadow-sm">申请列表</button>
+          <button data-proto-view="form" class="proto-view-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900">新建申请</button>
+        </div>
+        <span id="toastTip" class="text-brand-600 font-medium hidden"></span>
+      </div>
+
+      <!-- 原型视口画布 -->
+      <div class="flex-1 overflow-y-auto p-4 sm:p-5">
+        <div id="viewportFrame" class="max-w-5xl mx-auto bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden transition-all duration-200">
+
+          <!-- 子视图 A：申请列表页 -->
+          <div id="viewList">
+            <!-- 页头（左右基准线严格对齐） -->
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+              <h2 class="text-base font-semibold text-slate-900 whitespace-nowrap">采购申请</h2>
+              <button id="goCreateBtn" data-req="REQ-04" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium whitespace-nowrap">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>新建申请</span>
+              </button>
+            </div>
+
+            <!-- 筛选栏（无多余描述 label，靠分段控件与搜索框图标自解释） -->
+            <div data-req="REQ-01" class="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-md text-xs overflow-x-auto max-w-full">
+                <button data-status="all" class="status-tab px-2.5 py-1 rounded bg-white text-slate-900 font-medium shadow-sm whitespace-nowrap">全部</button>
+                <button data-status="待审核" class="status-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">待审核</button>
+                <button data-status="待财务复核" class="status-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">待财务复核</button>
+                <button data-status="已通过" class="status-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">已通过</button>
+                <button data-status="已驳回" class="status-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">已驳回</button>
+              </div>
+
+              <div class="relative w-full sm:w-60">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input id="searchInput" type="text" placeholder="搜索单号或申请名称" class="w-full h-8 pl-8 pr-3 rounded-md border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+            </div>
+
+            <!-- 正常态表格 -->
+            <div id="stateDefault" data-req="REQ-02" class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse">
+                <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th class="text-left font-medium px-5 py-2.5 whitespace-nowrap">申请单</th>
+                    <th class="text-left font-medium px-4 py-2.5 whitespace-nowrap">状态</th>
+                    <th class="text-right font-medium px-4 py-2.5 whitespace-nowrap">金额（元）</th>
+                    <th class="text-left font-medium px-4 py-2.5 whitespace-nowrap">部门</th>
+                    <th class="text-left font-medium px-4 py-2.5 whitespace-nowrap">申请人</th>
+                    <th class="text-left font-medium px-4 py-2.5 whitespace-nowrap">更新时间</th>
+                    <th class="text-right font-medium px-5 py-2.5 whitespace-nowrap sticky-action bg-slate-50">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="tableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+              </table>
+            </div>
+
+            <!-- 空态 -->
+            <div id="stateEmpty" data-req="REQ-05" class="hidden py-16 px-6 text-center">
+              <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="inbox" class="w-5 h-5"></i>
+              </div>
+              <p class="text-sm font-medium text-slate-800 mb-1">暂时没有符合条件的申请</p>
+              <p class="text-xs text-slate-500 mb-4">可以清空筛选条件，或直接发起一笔新申请</p>
+              <button id="resetFilterBtn" class="h-8 px-3 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700">清空筛选</button>
+            </div>
+
+            <!-- 加载态 -->
+            <div id="stateLoading" class="hidden p-5 space-y-3 animate-pulse">
+              <div class="h-8 bg-slate-100 rounded"></div>
+              <div class="h-9 bg-slate-100 rounded"></div>
+              <div class="h-9 bg-slate-100 rounded"></div>
+              <div class="h-9 bg-slate-100 rounded"></div>
+            </div>
+
+            <!-- 异常态 -->
+            <div id="stateError" class="hidden py-16 px-6 text-center">
+              <div class="w-10 h-10 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="alert-circle" class="w-5 h-5"></i>
+              </div>
+              <p class="text-sm font-medium text-slate-800 mb-1">内容暂时加载不出来</p>
+              <p class="text-xs text-slate-500 mb-4">网络不太稳定，请稍后重试</p>
+              <button id="retryBtn" class="h-8 px-3 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium">重新加载</button>
+            </div>
+
+            <!-- 表尾计数（严格与左右边缘对齐） -->
+            <div class="px-5 py-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+              <span id="rowCount" class="tabular-nums">共 4 条</span>
+              <span class="tabular-nums">第 1 / 1 页</span>
+            </div>
+          </div>
+
+          <!-- 子视图 B：新建申请表单（演示表单保留精简字段 Label，不靠 placeholder 硬撑） -->
+          <div id="viewForm" data-req="REQ-04" class="hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+              <h2 class="text-base font-semibold text-slate-900">新建采购申请</h2>
+              <button id="backToListBtn" class="text-xs text-slate-500 hover:text-slate-800">返回列表</button>
+            </div>
+            <form id="createForm" class="p-5 space-y-4 max-w-lg">
+              <div>
+                <label for="fTitle" class="block text-xs font-medium text-slate-700 mb-1">申请名称</label>
+                <input id="fTitle" type="text" required value="研发测试机采购（4 台）" class="w-full h-8 px-3 rounded-md border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div data-req="BR-01">
+                  <label for="fAmount" class="block text-xs font-medium text-slate-700 mb-1">申请金额（元）</label>
+                  <input id="fAmount" type="number" min="1" step="0.01" value="52000" class="w-full h-8 px-3 rounded-md border border-slate-200 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                </div>
+                <div>
+                  <label for="fDate" class="block text-xs font-medium text-slate-700 mb-1">期望交付日期</label>
+                  <input id="fDate" type="date" value="2027-01-15" class="w-full h-8 px-3 rounded-md border border-slate-200 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                </div>
+              </div>
+              <div id="financeNotice" class="rounded-md bg-blue-50 border border-blue-200 px-3 py-2 text-xs text-blue-700">
+                金额已达 50,000 元，提交后将自动增加「财务复核」节点。
+              </div>
+              <div>
+                <label for="fNote" class="block text-xs font-medium text-slate-700 mb-1">用途说明（选填）</label>
+                <textarea id="fNote" rows="2" class="w-full p-2.5 rounded-md border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">用于自动化回归测试集群扩容。</textarea>
+              </div>
+              <div class="pt-2 flex items-center gap-2">
+                <button type="submit" class="h-8 px-4 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium">提交申请</button>
+                <button type="button" id="cancelFormBtn" class="h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50">取消</button>
+              </div>
+            </form>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- 详情抽屉（支持全文完整展示与单号复制，弥补单行表格触屏无 hover 限制） -->
+      <div id="detailDrawer" class="hidden absolute inset-y-0 right-0 w-full sm:w-96 bg-white border-l border-slate-200 shadow-xl z-30 flex flex-col">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+          <span class="font-semibold text-slate-900">申请详情</span>
+          <button id="closeDrawer" class="p-1 rounded hover:bg-slate-100 text-slate-500" aria-label="关闭">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div id="drawerBody" data-req="REQ-03" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs"></div>
+        <div class="px-5 py-3 border-t border-slate-200 flex items-center justify-end gap-2">
+          <button id="withdrawBtn" data-req="BR-02" class="h-8 px-3 rounded-md border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50">撤回申请</button>
+          <button id="approveBtn" class="h-8 px-3 rounded-md bg-brand-600 text-xs font-medium text-white hover:bg-brand-700">同意</button>
+        </div>
+      </div>
+
+      <!-- 规则浮动气泡 -->
+      <div id="reqPopover" class="hidden absolute bottom-4 left-4 right-4 sm:right-auto sm:w-80 bg-slate-900 text-white rounded-lg shadow-xl p-3.5 z-40">
+        <div class="flex items-start justify-between gap-2 mb-1">
+          <span id="popoverBadge" class="text-[11px] font-mono font-semibold bg-brand-500 px-1.5 py-0.5 rounded">REQ-01</span>
+          <button id="closePopover" class="text-slate-400 hover:text-white" aria-label="关闭提示">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+        <div id="popoverTitle" class="font-semibold text-xs mb-1"></div>
+        <p id="popoverDesc" class="text-xs text-slate-300 leading-relaxed"></p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // 1. 需求与业务规则字典（二次修改时须与左侧 PRD 同步更新）
+    const REQ_META = {
+      'REQ-01': { title: '快速检索与状态切换', desc: '顶部状态分段控件 + 搜索框，实时过滤单号或名称，无多余前置描述标签。', view: 'list', state: 'default' },
+      'REQ-02': { title: '高密度单行列表与列序', desc: '列按认知顺序排列，单元格全部单行不折行，数值右对齐等宽，固定操作列悬停背景同步。', view: 'list', state: 'default' },
+      'REQ-03': { title: '抽屉式详情与全文可复制', desc: '点击主体或「查看」滑出抽屉，完整显示列表中被截断的长标题与说明，支持一键复制单号。', view: 'list', state: 'default', drawer: 'CG-20261229-01' },
+      'REQ-04': { title: '新建表单与金额分流提示', desc: '数据录入态保留清晰精简的字段名，金额达到 50,000 元即时提示需经过财务复核。', view: 'form' },
+      'REQ-05': { title: '空态与异常兜底', desc: '用自然人话提示无结果或网络异常，并提供「清空筛选 / 重新加载」一键恢复入口。', view: 'list', state: 'empty' },
+      'BR-01': { title: '大额自动进入财务复核', desc: '当申请金额 ≥ 50,000 元时，部门审核通过后自动流转至「待财务复核」；未配置复核人则转部门主管。', view: 'list', state: 'default' },
+      'BR-02': { title: '已通过单据撤回权限限制', desc: '状态为「已通过」的申请仅管理员可撤回，普通成员点击「撤回申请」时提示联系管理员处理。', view: 'list', state: 'default', drawer: 'CG-20261228-09' }
+    };
+
+    // 2. 真实感模拟数据
+    const ROWS = [
+      { id: 'CG-20261229-01', title: '华东一号仓无线条码扫描枪与充电底座增补采购（20 套）', status: '待财务复核', amount: 58400, dept: '供应链中心', owner: '陈思远', updated: '2026-12-29 14:20', note: '双旦大促出库峰值备货使用，含三年原厂换新维保。' },
+      { id: 'CG-20261229-02', title: '设计部广色域显示器硬件校色仪采购', status: '待审核', amount: 12600, dept: '产品设计部', owner: '林知夏', updated: '2026-12-29 11:05', note: '用于季度品牌视觉物料印刷前色彩统一校准。' },
+      { id: 'CG-20261228-09', title: '年度重点客户答谢会定制礼盒采购', status: '已通过', amount: 34800, dept: '市场品牌部', owner: '周明轩', updated: '2026-12-28 17:42', note: '共 120 份，已确认供应商排期与发票开具资质。' },
+      { id: 'CG-20261227-04', title: '新品发布会现场摄影灯光器材临时租赁', status: '已驳回', amount: 6500, dept: '内容运营部', owner: '许嘉禾', updated: '2026-12-27 16:15', note: '驳回原因：缺少两家以上供应商比价单，补充后可重新提交。' }
+    ];
+
+    const STATUS_STYLE = {
+      '待审核': 'bg-amber-50 text-amber-700 border-amber-200',
+      '待财务复核': 'bg-blue-50 text-blue-700 border-blue-200',
+      '已通过': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      '已驳回': 'bg-rose-50 text-rose-700 border-rose-200'
+    };
+
+    // 3. 全局布局与视图状态（避免桌面/窄屏 resize 及 仅文档→分栏 宽度锁死）
+    let desktopLayout = 'split'; // 'split' | 'proto' | 'doc'
+    let mobileTab = 'doc';       // 'doc' | 'proto'
+    let savedSplitWidth = '40%';
+    let currentView = 'list';    // 'list' | 'form'
+    let currentStatus = 'all';
+    let annotateMode = false;
+    let activeDrawerId = null;
+
+    const formatMoney = n => Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    function showToast(msg) {
+      const tip = document.getElementById('toastTip');
+      tip.textContent = msg;
+      tip.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => tip.classList.add('hidden'), 2400);
+    }
+
+    // 统一布局控制器
+    function applyLayout() {
+      const isDesktop = window.innerWidth >= 1024;
+      const doc = document.getElementById('docPane');
+      const proto = document.getElementById('protoPane');
+      const resizer = document.getElementById('resizer');
+
+      if (isDesktop) {
+        if (desktopLayout === 'split') {
+          doc.classList.remove('hidden');
+          doc.style.width = savedSplitWidth;
+          proto.classList.remove('hidden');
+          resizer.classList.remove('hidden');
+        } else if (desktopLayout === 'proto') {
+          doc.classList.add('hidden');
+          proto.classList.remove('hidden');
+          resizer.classList.add('hidden');
+        } else {
+          doc.classList.remove('hidden');
+          doc.style.width = '100%';
+          proto.classList.add('hidden');
+          resizer.classList.add('hidden');
+        }
+      } else {
+        resizer.classList.add('hidden');
+        doc.style.width = '100%';
+        doc.classList.toggle('hidden', mobileTab !== 'doc');
+        proto.classList.toggle('hidden', mobileTab !== 'proto');
+      }
+
+      document.querySelectorAll('.layout-btn').forEach(b => {
+        const active = b.dataset.layout === desktopLayout;
+        b.classList.toggle('bg-white', active);
+        b.classList.toggle('text-slate-900', active);
+        b.classList.toggle('shadow-sm', active);
+        b.classList.toggle('font-medium', active);
+        b.classList.toggle('text-slate-600', !active);
+      });
+
+      document.querySelectorAll('.mobile-tab').forEach(t => {
+        const active = t.dataset.mobileTab === mobileTab;
+        t.classList.toggle('text-brand-600', active);
+        t.classList.toggle('border-b-2', active);
+        t.classList.toggle('border-brand-600', active);
+        t.classList.toggle('font-semibold', active);
+        t.classList.toggle('text-slate-600', !active);
+      });
+    }
+
+    function setProtoView(view) {
+      currentView = view;
+      document.getElementById('viewList').classList.toggle('hidden', view !== 'list');
+      document.getElementById('viewForm').classList.toggle('hidden', view !== 'form');
+      if (view !== 'list') closeDrawer();
+      document.querySelectorAll('.proto-view-tab').forEach(btn => {
+        const active = btn.dataset.protoView === view;
+        btn.classList.toggle('bg-white', active);
+        btn.classList.toggle('text-slate-900', active);
+        btn.classList.toggle('font-medium', active);
+        btn.classList.toggle('shadow-sm', active);
+        btn.classList.toggle('text-slate-600', !active);
+      });
+    }
+
+    function renderTable() {
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filtered = ROWS.filter(r => {
+        const matchStatus = currentStatus === 'all' || r.status === currentStatus;
+        const matchText = !keyword || r.id.toLowerCase().includes(keyword) || r.title.toLowerCase().includes(keyword);
+        return matchStatus && matchText;
+      });
+
+      const tbody = document.getElementById('tableBody');
+      tbody.innerHTML = filtered.map(r => `
+        <tr class="group hover:bg-slate-50 transition">
+          <td class="px-5 py-2.5 max-w-[260px] whitespace-nowrap">
+            <button data-open-id="${r.id}" class="text-left block w-full truncate font-medium text-slate-900 hover:text-brand-600" title="${r.id} · ${r.title}">${r.title}</button>
+          </td>
+          <td class="px-4 py-2.5 whitespace-nowrap">
+            <span ${r.amount >= 50000 ? 'data-req="BR-01"' : ''} class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_STYLE[r.status] || 'bg-slate-100 text-slate-600'}">${r.status}</span>
+          </td>
+          <td class="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-slate-800">${formatMoney(r.amount)}</td>
+          <td class="px-4 py-2.5 whitespace-nowrap text-slate-600">${r.dept}</td>
+          <td class="px-4 py-2.5 whitespace-nowrap text-slate-600">${r.owner}</td>
+          <td class="px-4 py-2.5 whitespace-nowrap tabular-nums text-slate-500">${r.updated}</td>
+          <td class="px-5 py-2.5 text-right whitespace-nowrap sticky-action bg-white group-hover:bg-slate-50 transition">
+            <button data-open-id="${r.id}" data-req="REQ-03" class="text-brand-600 hover:text-brand-700 font-medium">查看</button>
+          </td>
+        </tr>
+      `).join('');
+
+      document.getElementById('rowCount').textContent = `共 ${filtered.length} 条`;
+
+      if (document.getElementById('stateSwitcher').value === 'default') {
+        document.getElementById('stateDefault').classList.toggle('hidden', filtered.length === 0);
+        document.getElementById('stateEmpty').classList.toggle('hidden', filtered.length !== 0);
+      }
+
+      document.querySelectorAll('[data-open-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (annotateMode) return;
+          openDrawer(btn.dataset.openId);
+        });
+      });
+    }
+
+    function setProtoState(state) {
+      ['Default', 'Empty', 'Loading', 'Error'].forEach(k => {
+        document.getElementById('state' + k).classList.add('hidden');
+      });
+      document.getElementById('stateSwitcher').value = state;
+      if (state === 'default') renderTable();
+      else document.getElementById('state' + state[0].toUpperCase() + state.slice(1)).classList.remove('hidden');
+    }
+
+    function openDrawer(id) {
+      const r = ROWS.find(x => x.id === id) || ROWS[0];
+      if (!r) return;
+      activeDrawerId = r.id;
+      document.getElementById('drawerBody').innerHTML = `
+        <div class="space-y-3">
+          <div>
+            <div class="text-slate-400 mb-0.5">申请名称</div>
+            <div class="font-medium text-slate-900 leading-relaxed select-all">${r.title}</div>
+          </div>
+          <div class="grid grid-cols-3 gap-y-3 items-center pt-2 border-t border-slate-100">
+            <span class="text-slate-500">单号</span>
+            <span class="col-span-2 flex items-center gap-2 font-mono text-slate-800">
+              <span class="select-all">${r.id}</span>
+              <button type="button" id="copyIdBtn" data-copy="${r.id}" class="text-[11px] text-brand-600 hover:underline">复制</button>
+            </span>
+            <span class="text-slate-500">状态</span>
+            <span class="col-span-2"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_STYLE[r.status]}">${r.status}</span></span>
+            <span class="text-slate-500">金额</span>
+            <span class="col-span-2 font-semibold tabular-nums text-slate-900">¥ ${formatMoney(r.amount)}</span>
+            <span class="text-slate-500">所属部门</span>
+            <span class="col-span-2 text-slate-800">${r.dept}</span>
+            <span class="text-slate-500">申请人</span>
+            <span class="col-span-2 text-slate-800">${r.owner}</span>
+            <span class="text-slate-500">更新时间</span>
+            <span class="col-span-2 tabular-nums text-slate-800">${r.updated}</span>
+          </div>
+          <div class="pt-2 border-t border-slate-100">
+            <div class="text-slate-400 mb-1">说明与备注</div>
+            <p class="text-slate-700 leading-relaxed select-all">${r.note}</p>
+          </div>
+        </div>
+      `;
+      document.getElementById('detailDrawer').classList.remove('hidden');
+      const copyBtn = document.getElementById('copyIdBtn');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', () => {
+          if (navigator.clipboard) navigator.clipboard.writeText(copyBtn.dataset.copy).catch(() => {});
+          showToast(`已复制单号 ${copyBtn.dataset.copy}`);
+        });
+      }
+    }
+
+    function closeDrawer() {
+      activeDrawerId = null;
+      document.getElementById('detailDrawer').classList.add('hidden');
+    }
+
+    function clearHighlights() {
+      document.querySelectorAll('.req-highlight').forEach(el => el.classList.remove('req-highlight'));
+      document.querySelectorAll('.req-item-active').forEach(el => el.classList.remove('req-item-active'));
+    }
+
+    function showPopover(reqId) {
+      const meta = REQ_META[reqId];
+      if (!meta) return;
+      document.getElementById('popoverBadge').textContent = reqId;
+      document.getElementById('popoverTitle').textContent = meta.title;
+      document.getElementById('popoverDesc').textContent = meta.desc;
+      document.getElementById('reqPopover').classList.remove('hidden');
+    }
+
+    // 核心联动：自动穿透隐藏视图、异常态、详情抽屉与窄屏 Tab
+    function focusReq(reqId, elDataset = {}) {
+      clearHighlights();
+      const meta = REQ_META[reqId] || {};
+      const targetView = elDataset.targetView || meta.view || 'list';
+      const targetState = elDataset.targetState || meta.state || 'default';
+      const targetDrawer = elDataset.targetDrawer || meta.drawer || null;
+
+      // 1. 确保右侧原型可见
+      if (window.innerWidth >= 1024 && desktopLayout === 'doc') {
+        desktopLayout = 'split';
+        applyLayout();
+      } else if (window.innerWidth < 1024 && mobileTab !== 'proto') {
+        mobileTab = 'proto';
+        applyLayout();
+      }
+
+      // 2. 自动切换到目标子页面、状态与抽屉
+      setProtoView(targetView);
+      if (targetView === 'list') {
+        if (targetState === 'default' && currentStatus !== 'all') {
+          currentStatus = 'all';
+          document.getElementById('searchInput').value = '';
+        }
+        setProtoState(targetState);
+        if (targetDrawer) openDrawer(targetDrawer);
+        else closeDrawer();
+      }
+
+      // 3. 高亮左侧对应条目
+      const leftCard = document.querySelector(`[data-req-link="${reqId}"]`);
+      if (leftCard) {
+        leftCard.classList.add('req-item-active');
+        leftCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      // 4. 下一帧定位并高亮右侧可见目标元素
+      requestAnimationFrame(() => {
+        const targets = Array.from(document.querySelectorAll('#protoPane [data-req]'))
+          .filter(el => (el.dataset.req || '').split(',').map(s => s.trim()).includes(reqId) && el.offsetParent !== null);
+        if (targets.length) {
+          targets.forEach(el => el.classList.add('req-highlight'));
+          targets[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        showPopover(reqId);
+      });
+    }
+
+    // 事件绑定
+    document.querySelectorAll('[data-req-link]').forEach(el => {
+      el.addEventListener('click', () => focusReq(el.dataset.reqLink, el.dataset));
+    });
+
+    document.getElementById('protoPane').addEventListener('click', (e) => {
+      if (!annotateMode) return;
+      const marked = e.target.closest('[data-req]');
+      if (!marked) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const firstReq = marked.dataset.req.split(',')[0].trim();
+      if (window.innerWidth >= 1024 && desktopLayout === 'proto') {
+        desktopLayout = 'split';
+        applyLayout();
+      }
+      clearHighlights();
+      marked.classList.add('req-highlight');
+      const leftCard = document.querySelector(`[data-req-link="${firstReq}"]`);
+      if (leftCard) {
+        leftCard.classList.add('req-item-active');
+        leftCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      showPopover(firstReq);
+    }, true);
+
+    document.getElementById('toggleAnnotate').addEventListener('click', (e) => {
+      annotateMode = !annotateMode;
+      document.getElementById('protoPane').classList.toggle('annotate-mode', annotateMode);
+      e.currentTarget.classList.toggle('bg-brand-600', annotateMode);
+      e.currentTarget.classList.toggle('text-white', annotateMode);
+      e.currentTarget.classList.toggle('border-brand-600', annotateMode);
+    });
+
+    document.querySelectorAll('.layout-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        desktopLayout = btn.dataset.layout;
+        applyLayout();
+      });
+    });
+
+    document.querySelectorAll('.mobile-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        mobileTab = tab.dataset.mobileTab;
+        applyLayout();
+      });
+    });
+
+    window.addEventListener('resize', applyLayout);
+
+    // 桌面 / 手机视口切换
+    document.querySelectorAll('.vp-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const isMobileVp = btn.dataset.vp === 'mobile';
+        document.getElementById('viewportFrame').classList.toggle('viewport-mobile', isMobileVp);
+        document.querySelectorAll('.vp-btn').forEach(b => {
+          const active = b === btn;
+          b.classList.toggle('bg-white', active);
+          b.classList.toggle('text-slate-900', active);
+          b.classList.toggle('shadow-sm', active);
+          b.classList.toggle('font-medium', active);
+          b.classList.toggle('text-slate-600', !active);
+        });
+      });
+    });
+
+    // 子视图切换与表单交互
+    document.querySelectorAll('.proto-view-tab').forEach(btn => {
+      btn.addEventListener('click', () => setProtoView(btn.dataset.protoView));
+    });
+    document.getElementById('goCreateBtn').addEventListener('click', () => { if (!annotateMode) setProtoView('form'); });
+    document.getElementById('backToListBtn').addEventListener('click', () => setProtoView('list'));
+    document.getElementById('cancelFormBtn').addEventListener('click', () => setProtoView('list'));
+
+    document.getElementById('fAmount').addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value) || 0;
+      document.getElementById('financeNotice').classList.toggle('hidden', val < 50000);
+    });
+
+    document.getElementById('createForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = document.getElementById('fTitle').value.trim();
+      const amount = parseFloat(document.getElementById('fAmount').value) || 0;
+      if (!title) return;
+      ROWS.unshift({
+        id: `CG-20261229-0${ROWS.length + 1}`,
+        title,
+        status: amount >= 50000 ? '待财务复核' : '待审核',
+        amount,
+        dept: '研发中心',
+        owner: '当前用户',
+        updated: '2026-12-29 15:10',
+        note: document.getElementById('fNote').value.trim() || '—'
+      });
+      setProtoView('list');
+      setProtoState('default');
+      showToast('已提交新申请');
+    });
+
+    // 抽屉内业务规则演示（BR-02）
+    document.getElementById('withdrawBtn').addEventListener('click', () => {
+      if (annotateMode) return;
+      const r = ROWS.find(x => x.id === activeDrawerId);
+      if (r && r.status === '已通过') {
+        showToast('已通过的申请仅管理员可撤回，请联系管理员');
+      } else {
+        showToast('申请已撤回');
+        closeDrawer();
+      }
+    });
+    document.getElementById('approveBtn').addEventListener('click', () => {
+      if (annotateMode) return;
+      showToast('已同意该申请');
+      closeDrawer();
+    });
+
+    document.getElementById('stateSwitcher').addEventListener('change', (e) => {
+      setProtoView('list');
+      setProtoState(e.target.value);
+    });
+    document.getElementById('searchInput').addEventListener('input', renderTable);
+    document.getElementById('resetFilterBtn').addEventListener('click', () => {
+      currentStatus = 'all';
+      document.getElementById('searchInput').value = '';
+      setProtoState('default');
+    });
+    document.getElementById('retryBtn').addEventListener('click', () => setProtoState('default'));
+    document.getElementById('closeDrawer').addEventListener('click', closeDrawer);
+    document.getElementById('closePopover').addEventListener('click', () => {
+      document.getElementById('reqPopover').classList.add('hidden');
+      clearHighlights();
+    });
+
+    document.querySelectorAll('.status-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        currentStatus = tab.dataset.status;
+        document.querySelectorAll('.status-tab').forEach(t => {
+          const active = t === tab;
+          t.classList.toggle('bg-white', active);
+          t.classList.toggle('text-slate-900', active);
+          t.classList.toggle('font-medium', active);
+          t.classList.toggle('shadow-sm', active);
+          t.classList.toggle('text-slate-600', !active);
+        });
+        renderTable();
+      });
+    });
+
+    // 拖拽调整分栏宽度（记忆 savedSplitWidth）
+    const resizer = document.getElementById('resizer');
+    const docPane = document.getElementById('docPane');
+    let dragging = false;
+    resizer.addEventListener('mousedown', () => { dragging = true; resizer.classList.add('dragging'); });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging || window.innerWidth < 1024 || desktopLayout !== 'split') return;
+      const pct = Math.min(60, Math.max(25, (e.clientX / window.innerWidth) * 100));
+      savedSplitWidth = `${pct.toFixed(1)}%`;
+      docPane.style.width = savedSplitWidth;
+    });
+    window.addEventListener('mouseup', () => { dragging = false; resizer.classList.remove('dragging'); });
+
+    // 核心初始化（先跑通所有本地数据与交互，再隔离初始化外部 CDN 图标与流程图）
+    applyLayout();
+    renderTable();
+    try { if (window.lucide) lucide.createIcons(); } catch (e) {}
+    try { if (window.mermaid) mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose' }); } catch (e) {}
+  </script>
+</body>
+</html>
