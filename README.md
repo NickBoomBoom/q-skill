@@ -9,6 +9,9 @@ q-skill/
 ├── README.md
 ├── install.sh              # 一键软链接同步到本机所有已安装 Agent 全局目录
 └── skills/
+    ├── q-commit/
+    │   ├── SKILL.md
+    │   └── references/
     └── q-idea/
         ├── SKILL.md
         ├── references/
@@ -21,6 +24,7 @@ q-skill/
 
 | 唤起名 | 目录 | 说明 |
 | :--- | :--- | :--- |
+| **`q-commit`** | [`skills/q-commit/`](./skills/q-commit/SKILL.md) | 提交前聚焦审阅 Git 变更（排查 bug、回归、边界风险与敏感信息泄露），发现问题时暂停并给出分级修复计划；确认后按独立功能/意图拆分变更，生成符合 **Conventional Commits 1.0.0**（`<type>(<scope>): <subject>` + 可选 Body/Footer，兼容自动 CHANGELOG 与语义化版本号）的原子提交并执行 `git commit`。 |
 | **`q-idea`** | [`skills/q-idea/`](./skills/q-idea/SKILL.md) | 读取现有项目的设计规范、UI 范式、数据模型与业务逻辑进行产品设计，同步输出两份编号对齐的产物：**分栏式可交互 HTML PRD**（用于评审演示，支持 `REQ-XX` / `BR-XX` 双向联动高亮、多视图/多状态/手机视口切换）与 **可执行 Spec Markdown**（供研发与 AI 编码直接落地，含代码锚点、验收标准、数据/接口契约、规则表与任务清单）。 |
 
 ## 导入到全局（所有 Agent 通用）
