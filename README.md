@@ -24,8 +24,8 @@ q-skill/
 
 | 唤起名 | 目录 | 说明 |
 | :--- | :--- | :--- |
-| **`q-commit`** | [`skills/q-commit/`](./skills/q-commit/SKILL.md) | 提交前聚焦审阅 Git 变更（排查 bug、回归、边界风险与敏感信息泄露），发现问题时暂停并给出分级修复计划；确认后按独立功能/意图拆分变更，生成符合 **Conventional Commits 1.0.0**（`<type>(<scope>): <subject>` + 可选 Body/Footer，兼容自动 CHANGELOG 与语义化版本号）的原子提交并执行 `git commit`。 |
-| **`q-idea`** | [`skills/q-idea/`](./skills/q-idea/SKILL.md) | 读取现有项目的设计规范、UI 范式、数据模型与业务逻辑进行产品设计，同步输出两份编号对齐的产物：**分栏式可交互 HTML PRD**（用于评审演示，支持 `REQ-XX` / `BR-XX` 双向联动高亮、多视图/多状态/手机视口切换）与 **可执行 Spec Markdown**（供研发与 AI 编码直接落地，含代码锚点、验收标准、数据/接口契约、规则表与任务清单）。 |
+| **`q-commit`** | [`skills/q-commit/`](./skills/q-commit/SKILL.md) | **显式点名唤起**（或由仓库 `AGENTS.md` 指定）。提交前聚焦审阅 Git 变更（排查 bug、回归、边界风险与敏感信息泄露），遇到 `P0`/`P1` 风险时暂停并给出修复计划；确认后按独立功能/意图以安全粒度拆分变更，自动跟随仓库规范或 `git log` 语言生成符合 **Conventional Commits 1.0.0** 的提交（亦支持仅审阅或仅拟定提交草案）。 |
+| **`q-idea`** | [`skills/q-idea/`](./skills/q-idea/SKILL.md) | **显式点名唤起**。读取现有项目的设计规范、UI 范式、数据模型与业务逻辑进行产品设计，同步输出两份编号对齐的产物：**分栏式可交互 HTML PRD**（用于评审演示，支持 `REQ-XX` / `BR-XX` 双向联动高亮；纯后端/CLI/SDK 等无 GUI 需求可按需降级为纯流程图与契约看板）与 **可执行 Spec Markdown**（供研发与 AI 编码直接落地，含代码锚点、验收标准、数据/接口契约、遵循项目约定的常量/枚举定义、规则表与任务清单）。 |
 
 ## 导入到全局（所有 Agent 通用）
 
@@ -83,9 +83,9 @@ chmod +x install.sh
 
 ## 使用方式
 
-导入全局后，在任意 Agent、任意项目的对话中直接提及 Skill 名称即可唤起，例如：
+导入全局后，所有 Skill 默认**仅在显式点名时激活**（避免在普通编码或日常提交对话中误触发）；激活后的同一会话后续多轮迭代会自动延续该 Skill 的约束。例如：
 
-> 使用 `q-idea`，基于当前项目设计一个审批流配置页面，输出可交互 HTML PRD。
+> 使用 `q-idea`，基于当前项目设计一个审批流配置页面，输出可交互 HTML PRD 与研发 Spec。
 
 ## 新增 Skill 约定
 
