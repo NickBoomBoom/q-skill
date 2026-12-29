@@ -65,7 +65,7 @@ description: >-
    - **完整双向联动**：左侧点击 `REQ-XX` / `BR-XX` 时自动切视图/切状态/展开抽屉（窄屏切原型 Tab）再滚动高亮并弹出规则卡；右侧「标注模式」点击 `data-req` 容器反向定位左侧 PRD；顶部支持多视图、状态与桌面/手机视口切换。
 
 2. **研发用：可执行 Spec Markdown**（默认 `docs/prd/<feature-slug>.spec.md`）
-   - 读取 [dev-spec-guide.md](./references/dev-spec-guide.md)，输出可供研发团队或 AI 编码 Agent 直接执行的规格文档：变更范围与真实代码锚点、与原型一致的 `REQ-XX` 验收标准（AC）、数据模型与接口契约、`BR-XX` 业务规则与状态机、权限与边界状态、以及按依赖拆分的研发任务与测试清单。
+   - 读取 [dev-spec-guide.md](./references/dev-spec-guide.md)，输出可供研发团队或 AI 编码 Agent 直接执行的规格文档：变更范围与真实代码锚点、与原型一致的 `REQ-XX` 验收标准（AC）、数据模型与接口契约、**枚举（如 `type`/`status`）与固定选择数据的常量化定义（TypeScript 项目改造为 `enum`）**、`BR-XX` 业务规则与状态机、权限与边界状态、以及按依赖拆分的研发任务与测试清单。
    - **双产物强一致**：HTML PRD 与 Spec Markdown 必须共享同一套 `REQ-XX` / `BR-XX` 编号、状态名、字段与规则阈值。
 
 ### Step 5：交付前自检（Self-Check）
@@ -77,7 +77,7 @@ description: >-
 - [ ] 浏览/筛选区是否已剔除多余描述 Label，同时新建/编辑表单保留了清晰字段名？
 - [ ] *（若涉及复杂分支/流转）* 是否同时包含「业务规则表」和「状态机」？
 - [ ] HTML PRD 点击左侧任意 `REQ-XX` / `BR-XX`（含隐藏抽屉/弹窗/子视图/空态），右侧是否都能自动展开并精准高亮？分栏/手机视口/窄屏 Tab 切换是否无挤压？
-- [ ] 研发 Spec Markdown 是否可执行（含真实代码锚点、可测验收标准、数据/接口契约、任务拆分），且所有 `REQ-XX` / `BR-XX` 编号、状态与规则阈值与 HTML PRD 完全一致？
+- [ ] 研发 Spec Markdown 是否可执行（含真实代码锚点、可测验收标准、数据/接口契约、枚举与固定选项常量化/TS `enum`、任务拆分），且所有 `REQ-XX` / `BR-XX` 编号、状态与规则阈值与 HTML PRD 完全一致？
 
 ## 增量迭代规范（v1.1+ 二次修改）
 
