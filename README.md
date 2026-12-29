@@ -1,12 +1,13 @@
 # q-skill
 
-个人 Antigravity Agent Skills 集合仓库，统一维护、版本管理与跨设备同步常用工作流 Skill。
+跨 Agent 通用的个人 Skills 集合仓库，遵循开放的 **Agent Skills (`SKILL.md`)** 标准，一次编写即可全局导入并被 **Antigravity、Claude Code、Codex CLI、Cursor、Gemini CLI、OpenCode** 等主流 AI 编程工具共同识别和使用。
 
 ## 目录结构
 
 ```text
 q-skill/
 ├── README.md
+├── install.sh              # 一键软链接同步到本机所有已安装 Agent 全局目录
 └── skills/
     └── q-idea/
         ├── SKILL.md
@@ -14,7 +15,7 @@ q-skill/
         └── templates/
 ```
 
-所有 Skill 统一放在 `skills/<skill-name>/SKILL.md` 下，方便 Antigravity 通过全局 `skills.json` 自动扫描一层目录加载，也兼容后续直接打包为插件（Plugin）。
+所有 Skill 统一存放在 `skills/<skill-name>/SKILL.md` 下，开箱兼容 `npx skills` CLI、跨 Agent 软链接以及 Antigravity `skills.json` / Plugin 规范。
 
 ## 已收录 Skills
 
@@ -22,74 +23,69 @@ q-skill/
 | :--- | :--- | :--- |
 | **`q-idea`** | [`skills/q-idea/`](./skills/q-idea/SKILL.md) | 读取现有项目的设计规范、UI 范式、数据模型与业务逻辑进行产品设计，最终输出**分栏式可交互 HTML PRD**（左侧结构化 PRD + 业务规则表 + Mermaid 状态机，右侧实时可点击原型，支持 `REQ-XX` / `BR-XX` 双向联动高亮、多视图/多状态/手机视口切换）。 |
 
-## 导入到 Antigravity 全局
+## 导入到全局（所有 Agent 通用）
 
-### 方式一：通过 `~/.gemini/config/skills.json` 引用（推荐）
+### 方式一：使用 `npx skills` 一键安装（推荐，跨设备/开箱即用）
 
-无需复制文件；后续新增 Skill 或 `git pull` 更新后，全局自动生效。
-
-1. 克隆仓库到本地（例如 `~/Documents/code/github/q-skill`）：
-
-   ```bash
-   git clone https://github.com/NickBoomBoom/q-skill.git ~/Documents/code/github/q-skill
-   ```
-
-2. 在 `~/.gemini/config/skills.json` 中注册 `skills/` 目录：
-
-   ```json
-   {
-     "entries": [
-       {
-         "path": "~/Documents/code/github/q-skill/skills"
-       }
-     ]
-   }
-   ```
-
-   如需按需启用或排除某个 Skill，可配合 `include_only` / `exclude`（按目录名精确匹配）：
-
-   ```json
-   {
-     "entries": [
-       {
-         "path": "~/Documents/code/github/q-skill/skills",
-         "exclude": ["experimental-skill"]
-       }
-     ]
-   }
-   ```
-
-### 方式二：软链接单个 Skill 到 `~/.gemini/config/skills/`
-
-如果你只想把仓库里的某一个 Skill 软链到默认全局发现目录：
+通过开放的 Agent Skills CLI 直接从 GitHub 全局安装到本机所有已安装的 Agent（Antigravity、Claude Code、Codex、Cursor 等）：
 
 ```bash
-mkdir -p ~/.gemini/config/skills
-ln -s ~/Documents/code/github/q-skill/skills/q-idea ~/.gemini/config/skills/q-idea
+# 安装本仓库全部 Skill 到全局（所有 Agent）
+npx skills add NickBoomBoom/q-skill --all -g
+
+# 或只安装指定 Skill（例如 q-idea）
+npx skills add NickBoomBoom/q-skill --skill q-idea -g
 ```
 
-### 方式三：升级为 Plugin（适合未来搭配 Rules / Hooks / MCP 一起分发）
+### 方式二：本地仓库 + `./install.sh` 软链接同步（推荐日常自用维护）
 
-后续如果希望把本仓库作为一个整体插件开启/关闭，只需在仓库根目录增加一个 `plugin.json`：
+适合你自己持续迭代仓库的场景：修改 `SKILL.md` 或执行 `git pull` 后，**所有 Agent 实时同步生效**，无需重复拷贝或重新安装。
+
+```bash
+git clone https://github.com/NickBoomBoom/q-skill.git ~/Documents/code/github/q-skill
+cd ~/Documents/code/github/q-skill
+chmod +x install.sh
+./install.sh
+```
+
+`install.sh` 会自动将 `skills/` 下每个包含 `SKILL.md` 的目录软链接到以下全局目录：
+
+| 全局目录 | 适用 Agent | 行为 |
+| :--- | :--- | :--- |
+| `~/.agents/skills/` | 通用开放标准（Antigravity / Cursor / Gemini CLI / OpenCode 等） | 始终自动创建并链接 |
+| `~/.claude/skills/` | Claude Code | 检测到 `~/.claude` 时自动链接 |
+| `~/.codex/skills/` | OpenAI Codex CLI | 检测到 `~/.codex` 时自动链接 |
+| `~/.cursor/skills/` | Cursor | 检测到 `~/.cursor` 时自动链接 |
+| `~/.gemini/config/skills/` | Antigravity | 检测到 `~/.gemini/config` 时自动链接 |
+
+常用参数：
+- `./install.sh --all`：无论对应 Agent 是否已安装，全部创建并链接。
+- `./install.sh --uninstall`：安全移除本仓库创建的软链接（不影响其他已有 Skill）。
+- 后续在本仓库 `skills/` 下新增 Skill 后，重新执行一次 `./install.sh` 即可同步给所有 Agent。
+
+### 方式三：Antigravity 专属声明式配置（可选）
+
+如果你只希望在 Antigravity 中零软链接动态加载整个目录（支持 `include_only` / `exclude` 过滤），可在 `~/.gemini/config/skills.json` 中配置：
 
 ```json
 {
-  "name": "q-skill",
-  "repository": "https://github.com/NickBoomBoom/q-skill"
+  "entries": [
+    {
+      "path": "~/Documents/code/github/q-skill/skills"
+    }
+  ]
 }
 ```
 
-然后在 `~/.gemini/config/plugins.json` 中将仓库所在父目录或仓库路径按插件规范注册即可。
-
 ## 使用方式
 
-导入全局后，在任意项目的对话中直接提及 Skill 名称即可唤起，例如：
+导入全局后，在任意 Agent、任意项目的对话中直接提及 Skill 名称即可唤起，例如：
 
 > 使用 `q-idea`，基于当前项目设计一个审批流配置页面，输出可交互 HTML PRD。
 
 ## 新增 Skill 约定
 
 1. 在 `skills/` 下新建 `<skill-name>/` 目录（小写字母 + 连字符）。
-2. 编写 `SKILL.md`，在 YAML frontmatter 中声明 `name` 与清晰的触发 `description`。
+2. 编写 `SKILL.md`，在 YAML frontmatter 中声明 `name` 与清晰的触发 `description`（避免绑定某个特定 Agent 的私有语法，保证跨 Agent 通用）。
 3. 长规范拆入 `references/`，模板放入 `templates/`，辅助脚本放入 `scripts/`。
-4. 更新本 `README.md` 的「已收录 Skills」表格后提交推送。
+4. 更新本 `README.md` 的「已收录 Skills」表格，执行 `./install.sh` 同步本机后提交推送。
