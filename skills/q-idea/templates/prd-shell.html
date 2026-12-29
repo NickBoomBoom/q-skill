@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- 非中文项目请同步替换 lang 及顶栏/外壳控件文案；纯后端/CLI/SDK 无 GUI 需求可将右侧原型区按需降级为流程图与契约看板 -->
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
@@ -37,14 +38,79 @@
       --accent-soft: #eff6ff;
     }
 
-    /* 基础兜底样式（防外部 CDN 慢加载或失败时布局崩塌） */
+    /* 基础骨架兜底样式（防外部 CDN 慢加载或拦截时分栏与浮层崩塌） */
     * { box-sizing: border-box; }
     .hidden { display: none !important; }
+    .select-none { user-select: none; -webkit-user-select: none; }
     body {
       margin: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
       background: var(--surface);
       color: var(--text-main);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+    body > header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 48px;
+      padding: 0 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    main {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+      position: relative;
+    }
+    #docPane {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    #protoPane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+      position: relative;
+    }
+    #detailDrawer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 384px;
+      max-width: 100%;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+    }
+    #reqPopover {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 360px;
+      max-width: calc(100% - 32px);
+      background: #0f172a;
+      color: #fff;
+      border-radius: 8px;
+      padding: 14px;
+      z-index: 40;
+    }
+    @media (min-width: 1024px) {
+      #mobileTabBar { display: none; }
     }
 
     /* 防裁切需求高亮（内嵌阴影，紧贴 overflow-hidden 也不会被切边） */
@@ -357,14 +423,14 @@ stateDiagram-v2
               </table>
             </div>
 
-            <!-- 空态 -->
+            <!-- 空态（自动区分：首次无数据 vs 筛选无结果） -->
             <div id="stateEmpty" data-req="REQ-05" class="hidden py-16 px-6 text-center">
               <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
                 <i data-lucide="inbox" class="w-5 h-5"></i>
               </div>
-              <p class="text-sm font-medium text-slate-800 mb-1">暂时没有符合条件的申请</p>
-              <p class="text-xs text-slate-500 mb-4">可以清空筛选条件，或直接发起一笔新申请</p>
-              <button id="resetFilterBtn" class="h-8 px-3 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700">清空筛选</button>
+              <p id="emptyTitle" class="text-sm font-medium text-slate-800 mb-1">还没有采购申请</p>
+              <p id="emptyDesc" class="text-xs text-slate-500 mb-4">发起第一笔采购申请后，可在这里跟踪审核与财务复核进度</p>
+              <button id="emptyActionBtn" data-empty-action="create" class="h-8 px-3 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700">新建申请</button>
             </div>
 
             <!-- 加载态 -->
@@ -444,19 +510,22 @@ stateDiagram-v2
           <button id="approveBtn" class="h-8 px-3 rounded-md bg-brand-600 text-xs font-medium text-white hover:bg-brand-700">同意</button>
         </div>
       </div>
+    </section>
 
-      <!-- 规则浮动气泡 -->
-      <div id="reqPopover" class="hidden absolute bottom-4 left-4 right-4 sm:right-auto sm:w-80 bg-slate-900 text-white rounded-lg shadow-xl p-3.5 z-40">
-        <div class="flex items-start justify-between gap-2 mb-1">
-          <span id="popoverBadge" class="text-[11px] font-mono font-semibold bg-brand-500 px-1.5 py-0.5 rounded">REQ-01</span>
+    <!-- 规则浮动气泡（置于 <main> 层级，跨分栏与窄屏 Tab 切换保持可见） -->
+    <div id="reqPopover" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] sm:w-96 bg-slate-900 text-white rounded-lg shadow-xl p-3.5 z-40">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <span id="popoverBadge" class="text-[11px] font-mono font-semibold bg-brand-500 px-1.5 py-0.5 rounded">REQ-01</span>
+        <div class="flex items-center gap-2.5">
+          <button type="button" id="jumpToDocBtn" class="lg:hidden text-[11px] text-blue-300 hover:text-white underline">查看文档定位</button>
           <button id="closePopover" class="text-slate-400 hover:text-white" aria-label="关闭提示">
             <i data-lucide="x" class="w-3.5 h-3.5"></i>
           </button>
         </div>
-        <div id="popoverTitle" class="font-semibold text-xs mb-1"></div>
-        <p id="popoverDesc" class="text-xs text-slate-300 leading-relaxed"></p>
       </div>
-    </section>
+      <div id="popoverTitle" class="font-semibold text-xs mb-1"></div>
+      <p id="popoverDesc" class="text-xs text-slate-300 leading-relaxed"></p>
+    </div>
   </main>
 
   <script>
@@ -494,6 +563,7 @@ stateDiagram-v2
     let currentStatus = 'all';
     let annotateMode = false;
     let activeDrawerId = null;
+    let activeReqId = null;
 
     const formatMoney = n => Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -612,8 +682,10 @@ stateDiagram-v2
       document.getElementById('rowCount').textContent = `共 ${filtered.length} 条`;
 
       if (document.getElementById('stateSwitcher').value === 'default') {
-        document.getElementById('stateDefault').classList.toggle('hidden', filtered.length === 0);
-        document.getElementById('stateEmpty').classList.toggle('hidden', filtered.length !== 0);
+        const isEmpty = filtered.length === 0;
+        if (isEmpty) renderEmptyState(ROWS.length === 0 ? 'initial' : 'filter');
+        document.getElementById('stateDefault').classList.toggle('hidden', isEmpty);
+        document.getElementById('stateEmpty').classList.toggle('hidden', !isEmpty);
       }
 
       document.querySelectorAll('[data-open-id]').forEach(btn => {
@@ -624,13 +696,28 @@ stateDiagram-v2
       });
     }
 
+    function renderEmptyState(mode) {
+      const isInitial = mode === 'initial';
+      document.getElementById('emptyTitle').textContent = isInitial ? '还没有采购申请' : '暂时没有符合条件的申请';
+      document.getElementById('emptyDesc').textContent = isInitial
+        ? '发起第一笔采购申请后，可在这里跟踪审核与财务复核进度'
+        : '可以清空筛选条件，或直接发起一笔新申请';
+      const btn = document.getElementById('emptyActionBtn');
+      btn.textContent = isInitial ? '新建申请' : '清空筛选';
+      btn.dataset.emptyAction = isInitial ? 'create' : 'reset';
+    }
+
     function setProtoState(state) {
       ['Default', 'Empty', 'Loading', 'Error'].forEach(k => {
         document.getElementById('state' + k).classList.add('hidden');
       });
       document.getElementById('stateSwitcher').value = state;
-      if (state === 'default') renderTable();
-      else document.getElementById('state' + state[0].toUpperCase() + state.slice(1)).classList.remove('hidden');
+      if (state === 'default') {
+        renderTable();
+      } else {
+        if (state === 'empty') renderEmptyState('initial');
+        document.getElementById('state' + state[0].toUpperCase() + state.slice(1)).classList.remove('hidden');
+      }
     }
 
     function openDrawer(id) {
@@ -689,6 +776,7 @@ stateDiagram-v2
     function showPopover(reqId) {
       const meta = REQ_META[reqId];
       if (!meta) return;
+      activeReqId = reqId;
       document.getElementById('popoverBadge').textContent = reqId;
       document.getElementById('popoverTitle').textContent = meta.title;
       document.getElementById('popoverDesc').textContent = meta.desc;
@@ -866,10 +954,27 @@ stateDiagram-v2
       setProtoState(e.target.value);
     });
     document.getElementById('searchInput').addEventListener('input', renderTable);
-    document.getElementById('resetFilterBtn').addEventListener('click', () => {
-      setStatusFilter('all');
-      document.getElementById('searchInput').value = '';
-      setProtoState('default');
+    document.getElementById('emptyActionBtn').addEventListener('click', (e) => {
+      if (annotateMode) return;
+      if (e.currentTarget.dataset.emptyAction === 'create') {
+        setProtoView('form');
+      } else {
+        setStatusFilter('all');
+        document.getElementById('searchInput').value = '';
+        setProtoState('default');
+      }
+    });
+    document.getElementById('jumpToDocBtn').addEventListener('click', () => {
+      if (!activeReqId) return;
+      mobileTab = 'doc';
+      applyLayout();
+      requestAnimationFrame(() => {
+        const leftCard = document.querySelector(`[data-req-link="${activeReqId}"]`);
+        if (leftCard) {
+          leftCard.classList.add('req-item-active');
+          leftCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
     });
     document.getElementById('retryBtn').addEventListener('click', () => setProtoState('default'));
     document.getElementById('closeDrawer').addEventListener('click', closeDrawer);
