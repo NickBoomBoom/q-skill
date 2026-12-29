@@ -31,10 +31,13 @@
 1. `<style>` 中保留基础字体、背景色与 `.hidden { display: none; }` 等最小兜底样式。
 2. `lucide.createIcons()` 与 `mermaid.initialize(...)` 必须放在 `try { ... } catch (e) {}` 中且置于核心业务交互绑定**之后**，确保在严格内网或个别 CDN 超时时，表格渲染、状态切换和 `REQ-XX` 联动依然 100% 可用。
 
-### 2.2 内置预览模式（仅当用户要求在 Antigravity 聊天/侧边栏内嵌渲染时）
-Antigravity 内置沙箱的 CSP 会拦截第三方 CDN，此时必须切换为：
-- Tailwind 改用唯一放行地址：`https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js`
-- 图标与状态机改用**内联 SVG**，不引入 `unpkg` 与 `jsdelivr` 脚本。
+### 2.2 受限沙箱 / 离线内网 / 严格 CSP 环境
+当运行在拦截第三方外部 CDN 的内嵌预览沙箱或完全离线内网环境时：
+- 不引入会被拦截的第三方脚本（如 `unpkg`、`jsdelivr`）；
+- 样式使用内联 `<style>`（或宿主环境明确放行的样式源），图标与状态机改用**内联 SVG**，确保零外网依赖下依然完整可交互。
+
+### 2.3 Mermaid 渲染可见性边界
+- Mermaid 状态图/流程图必须放置在**初始可见**的左侧 PRD 文档流中，禁止放入默认隐藏的 Tab 或折叠 `<details>` 内（`display: none` 下 Mermaid 计算的 SVG 宽高可能为 0 导致空白）。
 
 ## 3. 双向联动与隐藏容器自动展开协议
 
@@ -47,8 +50,8 @@ Antigravity 内置沙箱的 CSP 会拦截第三方 CDN，此时必须切换为�
 **点击左侧条目时的标准执行顺序**：
 1. 若当前处于桌面端「仅文档」模式，自动切回「分栏」；若当前处于窄屏（`< 1024px`）「PRD 文档」Tab，自动切到「可交互原型」Tab。
 2. 根据 `targetView`、`targetState`、`targetDrawer` 自动切换子视图、状态并展开对应抽屉/弹窗。
-3. 在 `requestAnimationFrame` 后查找所有匹配 `data-req`（支持逗号分隔如 `data-req="REQ-03,BR-02"`）的可见元素，添加 `.req-highlight` 并 `scrollIntoView({ behavior: 'smooth', block: 'center' })`。
-4. 弹出规则说明卡片。
+3. 在 `requestAnimationFrame` 后查找所有匹配 `data-req`（支持逗号分隔如 `data-req="REQ-03,BR-02"`）的可见元素（使用 `el.getClientRects().length > 0` 判断可见性，同时兼容普通元素、`position: absolute` 与 `position: fixed` 弹窗），添加 `.req-highlight` 并 `scrollIntoView({ behavior: 'smooth', block: 'center' })`。
+4. 弹出规则说明卡片；重置筛选条件时须同步更新筛选按钮的激活视觉态。
 
 ### 3.2 右 → 左（标注模式反向定位）
 - 开启「标注模式」后，点击右侧任意带 `data-req` 的元素，拦截默认业务点击事件（capture 阶段），若当前是「仅原型」或窄屏原型 Tab，自动展示左侧文档（或同步激活左侧卡片）并弹出规则气泡。
@@ -60,11 +63,13 @@ Antigravity 内置沙箱的 CSP 会拦截第三方 CDN，此时必须切换为�
 2. **使用内嵌描边代替外扩 `outline-offset`**：`.req-highlight` 与 `.annotate-mode [data-req]` 优先使用 `box-shadow: inset 0 0 0 2px ...`，即使元素紧贴 `overflow-hidden` 或滚动表格边缘，高亮框也绝不会被裁掉一半。
 3. **角标内贴右上角**：标注模式的编号角标定位在容器**内部右上角**（`top: 2px; right: 2px;`），避免负边距溢出父级 `overflow-hidden`。
 
-## 5. 分栏宽度记忆与响应式无冲突规范
+## 5. 分栏宽度记忆、手机视口模拟与响应式无冲突规范
 
-- 拖拽分隔条改变左侧宽度时，将百分比存入 `savedSplitWidth`（默认 `40%`）。
+- 拖拽分隔条改变左侧宽度时，将百分比存入 `savedSplitWidth`（默认 `40%`），并在拖拽过程中禁用页面文本选中（`select-none`），防止拖出蓝色选区。
 - 从「仅文档（100%）」切回「分栏」时，**必须恢复 `savedSplitWidth`**，禁止遗留 `width: 100%` 导致右侧原型宽度被挤成 `0`。
 - 使用统一的 `applyLayout()` 根据 `window.innerWidth >= 1024` 分别接管桌面布局（`split / proto / doc`）和窄屏 Tab（`doc / proto`），监听 `resize` 自动平滑衔接，不混用互相冲突的 Tailwind `hidden` 与残留内联 `display`。
+- **手机视口模拟防挤压**：桌面宽屏下切到「手机（375px）」视口时，浏览器 `sm:` 媒体查询仍按桌面宽度生效，因此须在 `.viewport-mobile` 下强制单列或使用 CSS 容器查询，避免双列表单/搜索栏在 375px 内被挤变形。
+- **动态渲染防注入**：用户表单提交或动态拼装 `innerHTML` 时，所有文本与属性插值必须经过 `escapeHtml` 转义，防止引号或尖括号破坏 DOM。
 
 ## 6. 规模控制（防单文件截断）
 

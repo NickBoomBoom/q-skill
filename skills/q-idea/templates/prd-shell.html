@@ -109,12 +109,18 @@
       box-shadow: -6px 0 12px -8px rgba(15, 23, 42, 0.14);
     }
 
-    /* 手机视口模拟外壳 */
+    /* 手机视口模拟外壳（桌面宽屏下覆盖 sm: 断点，避免 375px 内表单/搜索栏被挤压） */
     .viewport-mobile {
       max-width: 375px !important;
       border-radius: 24px !important;
       border-width: 6px !important;
       border-color: #1e293b !important;
+    }
+    .viewport-mobile .mobile-stack {
+      grid-template-columns: minmax(0, 1fr) !important;
+    }
+    .viewport-mobile .mobile-full {
+      width: 100% !important;
     }
   </style>
 </head>
@@ -327,7 +333,7 @@ stateDiagram-v2
                 <button data-status="已驳回" class="status-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">已驳回</button>
               </div>
 
-              <div class="relative w-full sm:w-60">
+              <div class="relative w-full sm:w-60 mobile-full">
                 <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
                 <input id="searchInput" type="text" placeholder="搜索单号或申请名称" class="w-full h-8 pl-8 pr-3 rounded-md border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
               </div>
@@ -397,7 +403,7 @@ stateDiagram-v2
                 <label for="fTitle" class="block text-xs font-medium text-slate-700 mb-1">申请名称</label>
                 <input id="fTitle" type="text" required value="研发测试机采购（4 台）" class="w-full h-8 px-3 rounded-md border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 mobile-stack gap-4">
                 <div data-req="BR-01">
                   <label for="fAmount" class="block text-xs font-medium text-slate-700 mb-1">申请金额（元）</label>
                   <input id="fAmount" type="number" min="1" step="0.01" value="52000" class="w-full h-8 px-3 rounded-md border border-slate-200 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-500" />
@@ -490,6 +496,19 @@ stateDiagram-v2
     let activeDrawerId = null;
 
     const formatMoney = n => Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function setStatusFilter(status) {
+      currentStatus = status;
+      document.querySelectorAll('.status-tab').forEach(t => {
+        const active = t.dataset.status === status;
+        t.classList.toggle('bg-white', active);
+        t.classList.toggle('text-slate-900', active);
+        t.classList.toggle('font-medium', active);
+        t.classList.toggle('shadow-sm', active);
+        t.classList.toggle('text-slate-600', !active);
+      });
+    }
 
     function showToast(msg) {
       const tip = document.getElementById('toastTip');
@@ -575,17 +594,17 @@ stateDiagram-v2
       tbody.innerHTML = filtered.map(r => `
         <tr class="group hover:bg-slate-50 transition">
           <td class="px-5 py-2.5 max-w-[260px] whitespace-nowrap">
-            <button data-open-id="${r.id}" class="text-left block w-full truncate font-medium text-slate-900 hover:text-brand-600" title="${r.id} · ${r.title}">${r.title}</button>
+            <button data-open-id="${esc(r.id)}" class="text-left block w-full truncate font-medium text-slate-900 hover:text-brand-600" title="${esc(r.id)} · ${esc(r.title)}">${esc(r.title)}</button>
           </td>
           <td class="px-4 py-2.5 whitespace-nowrap">
-            <span ${r.amount >= 50000 ? 'data-req="BR-01"' : ''} class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_STYLE[r.status] || 'bg-slate-100 text-slate-600'}">${r.status}</span>
+            <span ${r.amount >= 50000 ? 'data-req="BR-01"' : ''} class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_STYLE[r.status] || 'bg-slate-100 text-slate-600'}">${esc(r.status)}</span>
           </td>
           <td class="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-slate-800">${formatMoney(r.amount)}</td>
-          <td class="px-4 py-2.5 whitespace-nowrap text-slate-600">${r.dept}</td>
-          <td class="px-4 py-2.5 whitespace-nowrap text-slate-600">${r.owner}</td>
-          <td class="px-4 py-2.5 whitespace-nowrap tabular-nums text-slate-500">${r.updated}</td>
+          <td class="px-4 py-2.5 whitespace-nowrap text-slate-600">${esc(r.dept)}</td>
+          <td class="px-4 py-2.5 whitespace-nowrap text-slate-600">${esc(r.owner)}</td>
+          <td class="px-4 py-2.5 whitespace-nowrap tabular-nums text-slate-500">${esc(r.updated)}</td>
           <td class="px-5 py-2.5 text-right whitespace-nowrap sticky-action bg-white group-hover:bg-slate-50 transition">
-            <button data-open-id="${r.id}" data-req="REQ-03" class="text-brand-600 hover:text-brand-700 font-medium">查看</button>
+            <button data-open-id="${esc(r.id)}" data-req="REQ-03" class="text-brand-600 hover:text-brand-700 font-medium">查看</button>
           </td>
         </tr>
       `).join('');
@@ -622,28 +641,28 @@ stateDiagram-v2
         <div class="space-y-3">
           <div>
             <div class="text-slate-400 mb-0.5">申请名称</div>
-            <div class="font-medium text-slate-900 leading-relaxed select-all">${r.title}</div>
+            <div class="font-medium text-slate-900 leading-relaxed select-all">${esc(r.title)}</div>
           </div>
           <div class="grid grid-cols-3 gap-y-3 items-center pt-2 border-t border-slate-100">
             <span class="text-slate-500">单号</span>
             <span class="col-span-2 flex items-center gap-2 font-mono text-slate-800">
-              <span class="select-all">${r.id}</span>
-              <button type="button" id="copyIdBtn" data-copy="${r.id}" class="text-[11px] text-brand-600 hover:underline">复制</button>
+              <span class="select-all">${esc(r.id)}</span>
+              <button type="button" id="copyIdBtn" data-copy="${esc(r.id)}" class="text-[11px] text-brand-600 hover:underline">复制</button>
             </span>
             <span class="text-slate-500">状态</span>
-            <span class="col-span-2"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_STYLE[r.status]}">${r.status}</span></span>
+            <span class="col-span-2"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_STYLE[r.status] || 'bg-slate-100 text-slate-600'}">${esc(r.status)}</span></span>
             <span class="text-slate-500">金额</span>
             <span class="col-span-2 font-semibold tabular-nums text-slate-900">¥ ${formatMoney(r.amount)}</span>
             <span class="text-slate-500">所属部门</span>
-            <span class="col-span-2 text-slate-800">${r.dept}</span>
+            <span class="col-span-2 text-slate-800">${esc(r.dept)}</span>
             <span class="text-slate-500">申请人</span>
-            <span class="col-span-2 text-slate-800">${r.owner}</span>
+            <span class="col-span-2 text-slate-800">${esc(r.owner)}</span>
             <span class="text-slate-500">更新时间</span>
-            <span class="col-span-2 tabular-nums text-slate-800">${r.updated}</span>
+            <span class="col-span-2 tabular-nums text-slate-800">${esc(r.updated)}</span>
           </div>
           <div class="pt-2 border-t border-slate-100">
             <div class="text-slate-400 mb-1">说明与备注</div>
-            <p class="text-slate-700 leading-relaxed select-all">${r.note}</p>
+            <p class="text-slate-700 leading-relaxed select-all">${esc(r.note)}</p>
           </div>
         </div>
       `;
@@ -696,8 +715,8 @@ stateDiagram-v2
       // 2. 自动切换到目标子页面、状态与抽屉
       setProtoView(targetView);
       if (targetView === 'list') {
-        if (targetState === 'default' && currentStatus !== 'all') {
-          currentStatus = 'all';
+        if (targetState === 'default' && (currentStatus !== 'all' || document.getElementById('searchInput').value)) {
+          setStatusFilter('all');
           document.getElementById('searchInput').value = '';
         }
         setProtoState(targetState);
@@ -712,10 +731,10 @@ stateDiagram-v2
         leftCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
 
-      // 4. 下一帧定位并高亮右侧可见目标元素
+      // 4. 下一帧定位并高亮右侧可见目标元素（getClientRects 兼容普通/absolute/fixed 元素）
       requestAnimationFrame(() => {
         const targets = Array.from(document.querySelectorAll('#protoPane [data-req]'))
-          .filter(el => (el.dataset.req || '').split(',').map(s => s.trim()).includes(reqId) && el.offsetParent !== null);
+          .filter(el => (el.dataset.req || '').split(',').map(s => s.trim()).includes(reqId) && el.getClientRects().length > 0);
         if (targets.length) {
           targets.forEach(el => el.classList.add('req-highlight'));
           targets[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -809,7 +828,7 @@ stateDiagram-v2
       const amount = parseFloat(document.getElementById('fAmount').value) || 0;
       if (!title) return;
       ROWS.unshift({
-        id: `CG-20261229-0${ROWS.length + 1}`,
+        id: `CG-20261229-${String(ROWS.length + 1).padStart(2, '0')}`,
         title,
         status: amount >= 50000 ? '待财务复核' : '待审核',
         amount,
@@ -818,6 +837,8 @@ stateDiagram-v2
         updated: '2026-12-29 15:10',
         note: document.getElementById('fNote').value.trim() || '—'
       });
+      setStatusFilter('all');
+      document.getElementById('searchInput').value = '';
       setProtoView('list');
       setProtoState('default');
       showToast('已提交新申请');
@@ -846,7 +867,7 @@ stateDiagram-v2
     });
     document.getElementById('searchInput').addEventListener('input', renderTable);
     document.getElementById('resetFilterBtn').addEventListener('click', () => {
-      currentStatus = 'all';
+      setStatusFilter('all');
       document.getElementById('searchInput').value = '';
       setProtoState('default');
     });
@@ -856,34 +877,46 @@ stateDiagram-v2
       document.getElementById('reqPopover').classList.add('hidden');
       clearHighlights();
     });
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const popover = document.getElementById('reqPopover');
+      if (!popover.classList.contains('hidden')) {
+        popover.classList.add('hidden');
+        clearHighlights();
+      } else if (activeDrawerId) {
+        closeDrawer();
+      }
+    });
 
     document.querySelectorAll('.status-tab').forEach(tab => {
       tab.addEventListener('click', () => {
-        currentStatus = tab.dataset.status;
-        document.querySelectorAll('.status-tab').forEach(t => {
-          const active = t === tab;
-          t.classList.toggle('bg-white', active);
-          t.classList.toggle('text-slate-900', active);
-          t.classList.toggle('font-medium', active);
-          t.classList.toggle('shadow-sm', active);
-          t.classList.toggle('text-slate-600', !active);
-        });
+        setStatusFilter(tab.dataset.status);
         renderTable();
       });
     });
 
-    // 拖拽调整分栏宽度（记忆 savedSplitWidth）
+    // 拖拽调整分栏宽度（记忆 savedSplitWidth，拖拽时禁用文本选中）
     const resizer = document.getElementById('resizer');
     const docPane = document.getElementById('docPane');
     let dragging = false;
-    resizer.addEventListener('mousedown', () => { dragging = true; resizer.classList.add('dragging'); });
+    resizer.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      dragging = true;
+      resizer.classList.add('dragging');
+      document.body.classList.add('select-none');
+    });
     window.addEventListener('mousemove', (e) => {
       if (!dragging || window.innerWidth < 1024 || desktopLayout !== 'split') return;
       const pct = Math.min(60, Math.max(25, (e.clientX / window.innerWidth) * 100));
       savedSplitWidth = `${pct.toFixed(1)}%`;
       docPane.style.width = savedSplitWidth;
     });
-    window.addEventListener('mouseup', () => { dragging = false; resizer.classList.remove('dragging'); });
+    window.addEventListener('mouseup', () => {
+      if (!dragging) return;
+      dragging = false;
+      resizer.classList.remove('dragging');
+      document.body.classList.remove('select-none');
+    });
 
     // 核心初始化（先跑通所有本地数据与交互，再隔离初始化外部 CDN 图标与流程图）
     applyLayout();
