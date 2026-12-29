@@ -14,10 +14,13 @@
 
 ### 字段要点
 - **type**：必填，全小写英文单词（遵循仓库 commitlint 扩展类型优先，否则使用标准类型集：`feat`、`fix`、`perf`、`refactor`、`docs`、`test`、`build`、`ci`、`style`、`chore`、`revert`）。
-- **scope**：可选，圆括号包裹的小写短名词，对应代码库中的模块、子包、组件或领域（如 `auth`、`billing`、`cli`、`ui`、`k8s`）。
+- **scope**：可选，圆括号包裹的模块、子包、组件或领域标识。优先遵循目标仓库既有 `git log` 与 commitlint 的命名及大小写习惯（如组件库 `DatePicker` 或子包名）；无既有约定时默认使用小写短名词（如 `auth`、`billing`、`cli`、`ui`）。
   - Monorepo 中通常取受影响的 package/app 名；若单次提交横跨多个同级子包且属于同一特性，可省略 scope 或使用仓库约定的聚合 scope。
 - **冒号后必须保留一个半角空格**：`fix(auth): ...`，禁止写成 `fix(auth):...` 或全角冒号 `：`。
-- **subject**：默认使用简洁自然的中文陈述结果，控制在 50 字以内，末尾不加句号（若仓库强制英文提交，则使用祈使现在时、首字母小写、不加句号）。
+- **subject**：语言按 `用户指令 > 仓库本地规范 > 既有 git log 主流语言 > 当前对话语言` 确定，末尾不加句号：
+  - 中文：简洁自然地陈述结果，建议控制在 **20–30 字以内**；
+  - 英文：使用祈使现在时、首字母小写（除非仓库另有约定），控制在 **50 字符以内**；
+  - 整行 Header（含 `<type>(<scope>): `）总长度不超过 **72 字符**（或仓库 commitlint 上限）。
 - **body**：与标题行之间**空一行**；仅用于解释“为什么改”或“影响/迁移说明”，最多 3 条简短 bullet。
 - **footer**：与正文（或标题）之间**空一行**，使用 `Token: value` 或 `Token #value` 格式（如 `BREAKING CHANGE: ...`、`Closes #42`、`Refs #18`）。
 
@@ -39,14 +42,21 @@
 
 ## 3. 编写与篇幅示例
 
-### 默认单行（中文 subject）
+### 默认单行（中文仓库 / 中文约定示例）
 ```text
 feat(auth): 支持 OAuth 登录状态自动续期
 fix(order): 修复并发下单时库存扣减重复问题
 docs: 补充本地启动与环境变量说明
 ```
 
-需要 Body / Footer 的少数例外场景：
+### 默认单行（英文仓库 / 英文历史示例）
+```text
+feat(cli): add dry-run flag for migration command
+fix(cache): avoid stale read after key eviction
+refactor(parser): extract token validation helper
+```
+
+### 需要 Body / Footer 的少数例外场景
 ```text
 feat(api)!: 统一分页接口返回结构为 items 与 nextCursor
 
@@ -55,13 +65,6 @@ feat(api)!: 统一分页接口返回结构为 items 与 nextCursor
 
 BREAKING CHANGE: /v1/orders 与 /v1/users 响应字段由 list 变更为 items，调用方需改用游标分页。
 Closes #318
-```
-
-### 例外：目标仓库强制英文提交时
-```text
-feat(cli): add dry-run flag for migration command
-fix(cache): avoid stale read after key eviction
-refactor(parser): extract token validation helper
 ```
 
 ## 4. 按功能拆分：正例与反例
