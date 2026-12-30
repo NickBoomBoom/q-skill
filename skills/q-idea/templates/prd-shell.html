@@ -1,1065 +1,879 @@
 <!DOCTYPE html>
 <!--
-  [重要！q-idea 外壳骨架说明]
-  1. 本文件仅提供「顶栏 + 左侧 PRD 文档 + 分栏拖拽 + 双向联动高亮引擎」外壳。
-  2. 当目标项目是【已有前端/全栈项目】或【用户显式指定了目标 UI 组件库（含跨项目重构）】时，严禁照抄下方 #protoCanvas 内的通用原生 HTML 占位样式！
-     优先遵循用户指定组件库，并实际读取目标落地项目的 package.json、主题配置/style.css、layouts/* 与既有业务页面源码：
-     - 模式 A（首选）：在 #protoCanvas 内挂载目标项目真实的 UI 组件库 CDN 运行时（如 Vue 3 + Naive UI / Element Plus、React + AntD），
-       原样透传项目 themeOverrides / Token，并将 Drawer / Modal 挂载点指向 to="#protoCanvas"（防止全屏遮住左侧 PRD），
-       通过注册 window.__PROTO_API__ = { switchView, switchState, openDrawer, closeDrawer } 与左侧 PRD 联动；
-     - 模式 B（shadcn / Tailwind 自研 / 离线 CSP）：1:1 拷贝项目真实 CSS 变量、应用布局外壳与组件变体样式（按钮 secondary/text、表格 bordered/striped 等）。
-  3. 下方 #protoCanvas 内的中性占位示例仅适用于【0→1 空项目】；【纯后端/CLI/SDK 无 GUI 需求】请按需替换为流程图与契约看板；非中文项目请同步替换 lang 与顶栏文案。
+  [q-idea 单文件三合一交付外壳骨架]
+  1. 唯一交付物：单文件 HTML = 100% 纯净交互原型（默认全屏，零假顶栏、零状态切换下拉框）+ 可拖拽悬浮胶囊 + 独立「产品文档」与「研发实现」双 Markdown 页签（均支持一键复制与导出 .md）。
+  2. 终端形态：桌面端设置 <body data-device="desktop">（100% 全宽全高沉浸画布）；移动端设置 <body data-device="mobile">（居中 390px 手机视口壳，窄屏自动铺满）。
+  3. 交互原型高保真要求（已有前端项目或指定组件库时，严禁照抄下方示例占位 UI）：
+     - 模式 A（首选）：引入目标组件库 CDN 运行时（如 Vue 3 + Naive UI / Element Plus、React + AntD）并注入项目真实主题 Token；
+     - 模式 B（shadcn / Tailwind 自研 / 移动端 / 离线或严格 CSP）：1:1 复刻项目 CSS 变量、布局外壳与组件变体；
+     - 纯后端 / CLI / SDK 等无 GUI 需求：画布呈现可交互流程图、时序链路与接口契约看板。
+  4. 弹层分层铁律：Drawer（抽屉）与二级/三级 Modal（弹窗）必须分层独立管理状态与挂载容器，严禁用单一枚举变量互斥切换导致底层抽屉消失。
+  5. 文档数据源唯一性：产品文档直接写原生 Markdown 放入 #prd-markdown，研发实现直接写原生 Markdown 放入 #dev-markdown（代码块内若含结束脚本标签请写作 <\/script>，读取与导出时会自动还原）。严禁把 Agent 读文件列表、CDN 策略、自检清单或版本修订日志写进文档正文。
 -->
-<html lang="zh-CN">
+<html lang="zh-CN" data-slug="feature-demo">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>__PRD_TITLE__ · 可交互 PRD</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <title>__PRD_TITLE__</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked@15/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
-  <script>
-    if (window.tailwind) {
-      tailwind.config = {
-        theme: {
-          extend: {
-            colors: {
-              brand: {
-                50: '#eff6ff',
-                100: '#dbeafe',
-                500: '#3b82f6',
-                600: '#2563eb',
-                700: '#1d4ed8',
-              }
-            }
-          }
-        }
-      };
-    }
-  </script>
   <style>
     :root {
-      --surface: #f8fafc;
-      --panel: #ffffff;
-      --border: #e2e8f0;
-      --text-main: #0f172a;
-      --text-muted: #64748b;
-      --accent: #2563eb;
-      --accent-soft: #eff6ff;
+      --qi-bg: #f6f8fa;
+      --qi-surface: #ffffff;
+      --qi-subtle: #f1f5f9;
+      --qi-border: #e2e8f0;
+      --qi-text: #0f172a;
+      --qi-muted: #64748b;
+      --qi-accent: #18a058;
+      --qi-accent-soft: rgba(24, 160, 88, 0.1);
     }
 
-    /* 基础骨架兜底样式（防外部 CDN 慢加载或拦截时分栏与浮层崩塌） */
     * { box-sizing: border-box; }
-    .hidden { display: none !important; }
-    .select-none { user-select: none; -webkit-user-select: none; }
-    body {
-      margin: 0;
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      background: var(--surface);
-      color: var(--text-main);
+    .qi-hidden { display: none !important; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      color: var(--qi-text); background: var(--qi-bg);
+      -webkit-font-smoothing: antialiased;
     }
-    body > header {
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      min-height: 48px;
-      padding: 0 16px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-    }
-    main {
-      flex: 1;
-      display: flex;
-      min-height: 0;
-      overflow: hidden;
-      position: relative;
-    }
-    #docPane {
-      background: var(--panel);
-      border-right: 1px solid var(--border);
-      overflow-y: auto;
-      flex-shrink: 0;
-    }
+
+    /* ==================== 视图 1：100% 纯净交互原型画布 ==================== */
     #protoPane {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      overflow: hidden;
-      position: relative;
+      width: 100%; height: 100%;
+      position: relative; overflow: auto;
+      background: var(--qi-bg);
+    }
+    #viewportFrame {
+      width: 100%; height: 100%; min-height: 100%;
+      position: relative; display: flex; flex-direction: column;
     }
     #protoCanvas {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
+      flex: 1; min-height: 0; width: 100%; height: 100%;
+      position: relative; overflow: auto;
+    }
+
+    /* 移动端视口壳（桌面居中预览，手机屏自动全宽） */
+    body[data-device="mobile"] #protoPane {
+      display: flex; justify-content: center; align-items: center;
+      padding: 20px 12px; background: #e8ecf2;
+    }
+    body[data-device="mobile"] #viewportFrame {
+      width: 390px; max-width: 100%;
+      height: min(820px, calc(100vh - 40px)); min-height: 560px;
+      border-radius: 30px; border: 7px solid #1e293b;
+      background: var(--qi-surface);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
       overflow: hidden;
-      position: relative;
     }
-    #detailDrawer {
-      position: absolute;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      width: 384px;
-      max-width: 100%;
-      background: var(--panel);
-      border-left: 1px solid var(--border);
-      z-index: 30;
-      display: flex;
-      flex-direction: column;
-    }
-    #reqPopover {
-      position: absolute;
-      bottom: 16px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 360px;
-      max-width: calc(100% - 32px);
-      background: #0f172a;
-      color: #fff;
-      border-radius: 8px;
-      padding: 14px;
-      z-index: 40;
-    }
-    @media (min-width: 1024px) {
-      #mobileTabBar { display: none; }
+    @media (max-width: 520px) {
+      body[data-device="mobile"] #protoPane { padding: 0; }
+      body[data-device="mobile"] #viewportFrame {
+        width: 100%; height: 100%; min-height: 0;
+        border: 0; border-radius: 0; box-shadow: none;
+      }
     }
 
-    /* 防裁切需求高亮（内嵌阴影，紧贴 overflow-hidden 也不会被切边） */
-    .req-highlight {
-      box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
-      background-color: rgba(37, 99, 235, 0.05) !important;
-      position: relative;
-      z-index: 20;
-      animation: reqPulse 1.3s ease-out 1;
+    /* ==================== 可拖拽悬浮切换胶囊（形态 A，零顶栏污染） ==================== */
+    #qiFloatPill {
+      position: fixed; left: 16px; bottom: 16px; z-index: 2147483000;
+      display: inline-flex; align-items: center; gap: 2px;
+      padding: 4px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
+      color: #f8fafc; font-size: 12px; line-height: 1;
+      opacity: 0.72; transition: opacity 0.16s ease, box-shadow 0.16s ease;
+      user-select: none; -webkit-user-select: none; touch-action: none;
     }
-    @keyframes reqPulse {
-      0% { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 0 rgba(37, 99, 235, 0.45); }
-      100% { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 8px rgba(37, 99, 235, 0); }
+    #qiFloatPill:hover, #qiFloatPill:focus-within, #qiFloatPill.is-dragging {
+      opacity: 1; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.3);
+    }
+    .qi-pill-grip {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 22px; height: 26px; cursor: grab; color: rgba(248, 250, 252, 0.55);
+      border-radius: 999px 0 0 999px; font-size: 11px; letter-spacing: -1px;
+    }
+    #qiFloatPill.is-dragging .qi-pill-grip { cursor: grabbing; }
+    .qi-pill-btn {
+      border: 0; background: transparent; color: rgba(241, 245, 249, 0.86);
+      height: 26px; padding: 0 11px; border-radius: 999px;
+      font: 500 12px/1 inherit; cursor: pointer; white-space: nowrap;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .qi-pill-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+    .qi-pill-btn.active { background: #ffffff; color: #0f172a; font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+    .qi-pill-sep { width: 1px; height: 13px; background: rgba(255, 255, 255, 0.18); }
+
+    /* ==================== 视图 2：产品文档 / 研发实现（独立双页签 + 一键导出 MD） ==================== */
+    #docPane {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      background: var(--qi-surface);
+    }
+    .qi-doc-bar {
+      height: 52px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 0 20px; border-bottom: 1px solid var(--qi-border);
+      background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px);
+    }
+    .qi-doc-tabs {
+      display: inline-flex; padding: 3px; border-radius: 8px;
+      background: var(--qi-subtle); border: 1px solid var(--qi-border);
+    }
+    .qi-doc-tab {
+      border: 0; background: transparent; color: #475569;
+      height: 30px; padding: 0 14px; border-radius: 6px;
+      font: 600 12.5px/1 inherit; cursor: pointer; white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .qi-doc-tab:hover { color: var(--qi-text); }
+    .qi-doc-tab.active {
+      background: var(--qi-surface); color: var(--qi-text);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+    .qi-doc-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+    .qi-act-btn {
+      height: 32px; padding: 0 12px; border-radius: 7px;
+      border: 1px solid var(--qi-border); background: var(--qi-surface);
+      color: #334155; font: 500 12.5px/1 inherit; cursor: pointer; white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .qi-act-btn:hover { border-color: #cbd5e1; background: #f8fafc; color: var(--qi-text); }
+    .qi-act-btn.primary {
+      background: #0f172a; border-color: #0f172a; color: #fff; font-weight: 600;
+    }
+    .qi-act-btn.primary:hover { opacity: 0.9; }
+
+    .qi-doc-scroll {
+      flex: 1; min-height: 0; overflow-y: auto;
+      padding: 32px 24px 88px;
+    }
+    .qi-md-body {
+      max-width: 920px; margin: 0 auto;
+      font-size: 14px; line-height: 1.75; color: #1e293b;
+    }
+    .qi-md-body h1 { font-size: 24px; line-height: 1.35; margin: 0 0 18px; padding-bottom: 14px; border-bottom: 1px solid var(--qi-border); color: #0f172a; }
+    .qi-md-body h2 { font-size: 18px; line-height: 1.4; margin: 32px 0 12px; padding-bottom: 7px; border-bottom: 1px solid #f1f5f9; color: #0f172a; }
+    .qi-md-body h3 { font-size: 15px; line-height: 1.45; margin: 22px 0 8px; color: #0f172a; }
+    .qi-md-body h4 { font-size: 13.5px; margin: 16px 0 6px; color: #334155; }
+    .qi-md-body p { margin: 8px 0; }
+    .qi-md-body ul, .qi-md-body ol { margin: 8px 0; padding-left: 22px; }
+    .qi-md-body li { margin: 4px 0; }
+    .qi-md-body blockquote {
+      margin: 12px 0; padding: 10px 14px;
+      border-left: 3px solid var(--qi-accent); background: #f8fafc;
+      border-radius: 0 6px 6px 0; color: #334155;
+    }
+    .qi-md-body code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px; padding: 2px 5px; border-radius: 4px;
+      background: #f1f5f9; color: #0f172a;
+    }
+    .qi-md-body pre {
+      margin: 12px 0; padding: 14px 16px; border-radius: 8px;
+      background: #0f172a; color: #f8fafc; overflow-x: auto; line-height: 1.55;
+    }
+    .qi-md-body pre code { background: transparent; color: inherit; padding: 0; font-size: 12.5px; }
+    .qi-md-body pre.mermaid {
+      background: #fbfcfd; color: #0f172a; border: 1px solid var(--qi-border);
+      text-align: center; padding: 18px;
+    }
+    .qi-md-body table {
+      width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px;
+      display: block; overflow-x: auto;
+    }
+    .qi-md-body th, .qi-md-body td {
+      border: 1px solid var(--qi-border); padding: 8px 12px; text-align: left; vertical-align: top;
+    }
+    .qi-md-body th { background: #f8fafc; font-weight: 600; color: #334155; white-space: nowrap; }
+    .qi-md-body hr { border: 0; border-top: 1px solid var(--qi-border); margin: 26px 0; }
+    .qi-md-body a { color: #2563eb; text-decoration: none; }
+    .qi-md-body a:hover { text-decoration: underline; }
+
+    @media (max-width: 640px) {
+      .qi-doc-bar { padding: 0 12px; height: auto; min-height: 50px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+      .qi-doc-scroll { padding: 20px 14px 72px; }
     }
 
-    /* 标注模式（注意：data-req 仅打在容器/按钮上，不直接打在 input/select/tr 等无伪元素或表格行标签上） */
-    .annotate-mode [data-req] {
-      box-shadow: inset 0 0 0 1.5px rgba(37, 99, 235, 0.6);
-      cursor: help !important;
-      position: relative;
-    }
-    .annotate-mode [data-req]:not(input):not(select):not(textarea):not(img)::after {
-      content: attr(data-req);
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      background: #2563eb;
-      color: #fff;
-      font-size: 10px;
-      font-weight: 600;
-      line-height: 1;
-      padding: 2px 5px;
-      border-radius: 999px;
-      pointer-events: none;
-      white-space: nowrap;
-      z-index: 30;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
-    }
+    /* ==================== 下方仅为最小占位原型样式（生成真实原型时请彻底替换） ==================== */
+    .demo-ws { padding: 20px 24px; max-width: 1360px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; height: 100%; }
+    .demo-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .demo-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+    .demo-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: #fff; border: 1px solid var(--qi-border); border-radius: 8px; padding: 10px 12px; }
+    .demo-in, .demo-sel { height: 32px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 10px; font: 13px inherit; background: #fff; }
+    .demo-btn { height: 32px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0 12px; background: #fff; color: #0f172a; font: 500 12.5px inherit; cursor: pointer; }
+    .demo-btn.pri { background: var(--qi-accent); border-color: var(--qi-accent); color: #fff; }
+    .demo-btn.err { color: #dc2626; border-color: #fecaca; background: #fef2f2; }
+    .demo-card { flex: 1; min-height: 0; background: #fff; border: 1px solid var(--qi-border); border-radius: 8px; overflow: auto; }
+    .demo-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .demo-tbl th { position: sticky; top: 0; background: #f8fafc; color: #475569; text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--qi-border); white-space: nowrap; }
+    .demo-tbl td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
+    .demo-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+    .demo-tag.pending { background: #fffbeb; color: #b45309; }
+    .demo-tag.approved { background: #ecfdf5; color: #047857; }
+    .demo-mask { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.38); display: flex; justify-content: flex-end; z-index: 1000; }
+    .demo-mask.modal-layer { justify-content: center; align-items: center; z-index: 1200; }
+    .demo-drawer { width: min(520px, 92vw); height: 100%; background: #fff; display: flex; flex-direction: column; box-shadow: -8px 0 28px rgba(15, 23, 42, 0.14); }
+    .demo-modal { width: min(420px, 92vw); background: #fff; border-radius: 10px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22); overflow: hidden; }
+    .demo-phead { padding: 13px 18px; border-bottom: 1px solid var(--qi-border); display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+    .demo-pbody { padding: 16px 18px; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .demo-pfoot { padding: 11px 18px; border-top: 1px solid var(--qi-border); display: flex; justify-content: flex-end; gap: 8px; background: #f8fafc; }
+    .demo-fld { display: flex; flex-direction: column; gap: 4px; }
+    .demo-fld label { font-size: 12px; font-weight: 600; color: #334155; }
+    .demo-toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 7px 14px; border-radius: 6px; font-size: 12.5px; z-index: 2000; }
 
-    /* 左侧激活条目 */
-    .req-item-active {
-      border-color: var(--accent) !important;
-      background: var(--accent-soft) !important;
-    }
-
-    /* 分栏拖拽条 */
-    .resizer {
-      width: 5px;
-      cursor: col-resize;
-      background: transparent;
-      transition: background 0.15s;
-      flex-shrink: 0;
-    }
-    .resizer:hover, .resizer.dragging {
-      background: rgba(37, 99, 235, 0.35);
-    }
-
-    /* 固定操作列左边缘阴影 */
-    .sticky-action {
-      position: sticky;
-      right: 0;
-      box-shadow: -6px 0 12px -8px rgba(15, 23, 42, 0.14);
-    }
-
-    /* 手机视口模拟外壳（桌面宽屏下覆盖 sm: 断点，避免 375px 内表单/搜索栏被挤压） */
-    .viewport-mobile {
-      max-width: 375px !important;
-      border-radius: 24px !important;
-      border-width: 6px !important;
-      border-color: #1e293b !important;
-    }
-    .viewport-mobile .mobile-stack {
-      grid-template-columns: minmax(0, 1fr) !important;
-    }
-    .viewport-mobile .mobile-full {
-      width: 100% !important;
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
     }
   </style>
 </head>
-<body class="h-screen flex flex-col overflow-hidden text-sm">
-
-  <!-- 顶栏 -->
-  <header class="h-12 shrink-0 bg-white border-b border-slate-200 px-4 flex items-center justify-between gap-3 z-40">
-    <div class="flex items-center gap-3 min-w-0">
-      <div class="w-6 h-6 rounded bg-brand-600 text-white flex items-center justify-center text-xs font-bold shrink-0">P</div>
-      <h1 class="font-semibold text-slate-900 truncate">__PRD_TITLE__</h1>
-      <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 whitespace-nowrap">__VERSION__</span>
+<body data-device="desktop">
+  <!-- 视图 1：100% 全屏纯净交互原型（无任何额外 Demo 顶栏或假状态切换器） -->
+  <section id="protoPane">
+    <div id="viewportFrame">
+      <div id="protoCanvas"></div>
+      <!-- 分层挂载根节点示例：抽屉层与弹窗层彻底分离，打开二级确认弹窗绝不顶掉底层抽屉 -->
+      <div id="drawerLayer"></div>
+      <div id="modalLayer"></div>
+      <div id="toastLayer"></div>
     </div>
+  </section>
 
-    <div class="flex items-center gap-2 shrink-0">
-      <!-- 桌面分栏模式 -->
-      <div class="hidden lg:inline-flex items-center bg-slate-100 p-0.5 rounded-md text-xs">
-        <button data-layout="split" class="layout-btn px-2.5 py-1 rounded bg-white text-slate-900 shadow-sm font-medium whitespace-nowrap">分栏</button>
-        <button data-layout="proto" class="layout-btn px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">仅原型</button>
-        <button data-layout="doc" class="layout-btn px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">仅文档</button>
+  <!-- 可拖拽悬浮胶囊（形态 A：常驻角落可自由拖拽，鼠标无需跨屏即可在 交互 Demo / 产品文档 / 研发实现 间一键切换） -->
+  <nav id="qiFloatPill" aria-label="视图切换">
+    <span class="qi-pill-grip" id="qiPillGrip" title="按住可拖拽位置">⋮⋮</span>
+    <button type="button" class="qi-pill-btn active" data-pill-view="proto">交互 Demo</button>
+    <span class="qi-pill-sep"></span>
+    <button type="button" class="qi-pill-btn" data-pill-view="prd">产品文档</button>
+    <span class="qi-pill-sep"></span>
+    <button type="button" class="qi-pill-btn" data-pill-view="dev">研发实现</button>
+  </nav>
+
+  <!-- 视图 2：双页签文档阅读器（底层直接读取 #prd-markdown 与 #dev-markdown 原生 Markdown 并支持一键导出） -->
+  <section id="docPane" class="qi-hidden">
+    <header class="qi-doc-bar">
+      <div class="qi-doc-tabs" role="tablist">
+        <button type="button" class="qi-doc-tab active" role="tab" data-doc-tab="prd">产品文档</button>
+        <button type="button" class="qi-doc-tab" role="tab" data-doc-tab="dev">研发实现</button>
       </div>
-
-      <!-- 视口尺寸切换 -->
-      <div class="hidden sm:inline-flex items-center bg-slate-100 p-0.5 rounded-md text-xs">
-        <button data-vp="desktop" class="vp-btn px-2 py-1 rounded bg-white text-slate-900 shadow-sm font-medium whitespace-nowrap">桌面</button>
-        <button data-vp="mobile" class="vp-btn px-2 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">手机</button>
+      <div class="qi-doc-actions">
+        <button type="button" class="qi-act-btn" id="qiCopyMdBtn">复制 Markdown</button>
+        <button type="button" class="qi-act-btn" id="qiExportMdBtn">导出 .md</button>
+        <button type="button" class="qi-act-btn primary" id="qiBackProtoBtn">返回交互 Demo</button>
       </div>
-
-      <!-- 标注模式开关 -->
-      <button id="toggleAnnotate" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap">
-        <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
-        <span>标注模式</span>
-      </button>
-
-      <!-- 原型状态切换 -->
-      <select id="stateSwitcher" aria-label="原型状态" class="h-7 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
-        <option value="default">正常态</option>
-        <option value="empty">空态</option>
-        <option value="loading">加载态</option>
-        <option value="error">异常态</option>
-      </select>
+    </header>
+    <div class="qi-doc-scroll" id="qiDocScroll">
+      <article class="qi-md-body" id="qiDocArticle"></article>
     </div>
-  </header>
+  </section>
 
-  <!-- 窄屏 Tab 切换 -->
-  <div id="mobileTabBar" class="lg:hidden flex border-b border-slate-200 bg-white shrink-0">
-    <button data-mobile-tab="doc" class="mobile-tab flex-1 py-2 text-xs font-semibold text-brand-600 border-b-2 border-brand-600">PRD 文档</button>
-    <button data-mobile-tab="proto" class="mobile-tab flex-1 py-2 text-xs font-medium text-slate-600">可交互原型</button>
-  </div>
+  <!-- ==================== 数据源 A：产品文档（纯业务/产品视角，按模块自然撰写，可一键原样导出 .md） ==================== -->
+  <script type="text/markdown" id="prd-markdown">
+# __PRD_TITLE__ · 产品功能方案
 
-  <!-- 主体分栏 -->
-  <main class="flex-1 flex min-h-0 overflow-hidden relative">
+> **一句话定位**：请用简洁清晰的业务语言概括本次产品设计的定位、核心交互结构与解决的核心痛点。
 
-    <!-- 左侧：结构化 PRD 文档 -->
-    <aside id="docPane" class="bg-white border-r border-slate-200 overflow-y-auto px-5 py-5 space-y-6 shrink-0" style="width: 40%;">
+---
 
-      <!-- 01 背景与目标 -->
-      <section>
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">01 · 背景与目标</h2>
-        <p class="text-slate-700 leading-relaxed">
-          用简洁的 2–3 句话说明当前业务痛点、本次设计要解决的问题，以及衡量成功的业务指标。
-        </p>
-      </section>
+## 一、背景、定位与范围边界
 
-      <!-- 02 核心需求（点击自动穿透到对应视图/抽屉/状态） -->
-      <section>
-        <div class="flex items-center justify-between mb-2">
-          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">02 · 核心需求</h2>
-          <span class="text-xs text-slate-400">点击条目定位右侧原型</span>
-        </div>
-        <div class="space-y-2">
-          <div data-req-link="REQ-01" class="req-card cursor-pointer rounded-lg border border-slate-200 p-3 hover:border-brand-500 transition">
-            <div class="flex items-center justify-between gap-2 mb-1">
-              <span class="font-medium text-slate-900">快速检索与状态切换</span>
-              <span class="text-[11px] font-mono font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">REQ-01</span>
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">支持按单号或名称实时过滤，顶部直接切换状态，无冗余描述标签。</p>
-          </div>
+### 1. 业务背景与目标
+- **核心痛点**：说明现有流程的断点或用户操作痛点。
+- **核心目标**：说明本次交付后用户可走通的核心业务闭环。
 
-          <div data-req-link="REQ-02" class="req-card cursor-pointer rounded-lg border border-slate-200 p-3 hover:border-brand-500 transition">
-            <div class="flex items-center justify-between gap-2 mb-1">
-              <span class="font-medium text-slate-900">高密度单行列表与合理列序</span>
-              <span class="text-[11px] font-mono font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">REQ-02</span>
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">列按「主体 → 状态 → 金额 → 归属 → 更新时间 → 操作」排布，单行展示，截断内容在详情抽屉完整可复制。</p>
-          </div>
+### 2. 本期范围与明确不做（Out of Scope）
+- **本期包含**：列出核心业务模块。
+- **明确不做**：列出本期明确排除的功能边界，避免范围蔓延。
 
-          <div data-req-link="REQ-03" data-target-drawer="CG-20261229-01" class="req-card cursor-pointer rounded-lg border border-slate-200 p-3 hover:border-brand-500 transition">
-            <div class="flex items-center justify-between gap-2 mb-1">
-              <span class="font-medium text-slate-900">抽屉式详情查看与全文复制</span>
-              <span class="text-[11px] font-mono font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">REQ-03</span>
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">点击操作列唯一详情入口「查看」滑出右侧抽屉，完整展示长标题与说明并支持一键复制单号。</p>
-          </div>
+---
 
-          <div data-req-link="REQ-04" data-target-view="form" class="req-card cursor-pointer rounded-lg border border-slate-200 p-3 hover:border-brand-500 transition">
-            <div class="flex items-center justify-between gap-2 mb-1">
-              <span class="font-medium text-slate-900">新建申请表单与金额分流提示</span>
-              <span class="text-[11px] font-mono font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">REQ-04</span>
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">录入表单保留精简字段名（不单靠占位符），输入金额 ≥ 5 万时即时提示将进入财务复核。</p>
-          </div>
+## 二、页面信息架构设计
 
-          <div data-req-link="REQ-05" data-target-state="empty" class="req-card cursor-pointer rounded-lg border border-slate-200 p-3 hover:border-brand-500 transition">
-            <div class="flex items-center justify-between gap-2 mb-1">
-              <span class="font-medium text-slate-900">空态与异常兜底</span>
-              <span class="text-[11px] font-mono font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded">REQ-05</span>
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">空态提供直白下一步引导；异常态用人话说明原因并支持一键重新加载。</p>
-          </div>
-        </div>
-      </section>
+```mermaid
+flowchart LR
+  Main["主工作台"] --> D1["新建 / 编辑抽屉"]
+  Main --> D2["详情查看抽屉"]
+  D1 --> M1["二级选择 / 确认弹窗"]
+```
 
-      <!-- 03 业务规则表 -->
-      <section>
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">03 · 业务规则表</h2>
-        <div class="overflow-x-auto border border-slate-200 rounded-lg">
-          <table class="w-full text-xs border-collapse">
-            <thead class="bg-slate-50 text-slate-500">
-              <tr class="border-b border-slate-200">
-                <th class="text-left font-medium px-2.5 py-2 whitespace-nowrap">编号</th>
-                <th class="text-left font-medium px-2.5 py-2 whitespace-nowrap">触发条件</th>
-                <th class="text-left font-medium px-2.5 py-2 whitespace-nowrap">业务动作</th>
-                <th class="text-left font-medium px-2.5 py-2 whitespace-nowrap">异常与兜底</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr data-req-link="BR-01" class="hover:bg-brand-50/40 cursor-pointer">
-                <td class="px-2.5 py-2 font-mono font-semibold text-brand-600 whitespace-nowrap">BR-01</td>
-                <td class="px-2.5 py-2 text-slate-700 whitespace-nowrap">金额 ≥ 50,000 元</td>
-                <td class="px-2.5 py-2 text-slate-700 whitespace-nowrap">自动流转财务复核</td>
-                <td class="px-2.5 py-2 text-slate-500 whitespace-nowrap">无复核人转部门主管</td>
-              </tr>
-              <tr data-req-link="BR-02" data-target-drawer="CG-20261228-09" class="hover:bg-brand-50/40 cursor-pointer">
-                <td class="px-2.5 py-2 font-mono font-semibold text-brand-600 whitespace-nowrap">BR-02</td>
-                <td class="px-2.5 py-2 text-slate-700 whitespace-nowrap">已通过单据申请撤回</td>
-                <td class="px-2.5 py-2 text-slate-700 whitespace-nowrap">仅管理员可撤回</td>
-                <td class="px-2.5 py-2 text-slate-500 whitespace-nowrap">普通成员提示联系管理员</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+---
 
-      <!-- 04 状态流转图 -->
-      <section>
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">04 · 状态流转图</h2>
-        <div class="border border-slate-200 rounded-lg p-3 bg-slate-50/60 overflow-x-auto">
-          <pre class="mermaid text-xs">
-stateDiagram-v2
-  [*] --> 待提交
-  待提交 --> 待审核: 提交申请
-  待审核 --> 待财务复核: 达到5万元
-  待审核 --> 已通过: 未达5万元并同意
-  待财务复核 --> 已通过: 财务同意
-  待审核 --> 已驳回: 驳回
-  待财务复核 --> 已驳回: 驳回
-  已驳回 --> 待审核: 修改后重提
-  已通过 --> [*]
-          </pre>
-        </div>
-      </section>
+## 三、核心功能规划（按模块拆解）
 
-      <!-- 05 本次不做 & 待确认 -->
-      <section class="pb-6">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">05 · 本次不做 / 待确认</h2>
-        <ul class="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
-          <li>本次不做：跨部门合并付款与自定义导出字段。</li>
-          <li>待确认：驳回后是否同时抄送申请人直属主管？</li>
-        </ul>
-      </section>
-    </aside>
+### 模块 1：列表筛选与核心操作
+- 支持按关键词、状态快速过滤，空态区分“首次无数据”与“筛选无匹配结果（支持一键重置）”。
+- 操作列固定右侧，高频动作外露，危险操作独立二次确认。
 
-    <!-- 拖拽分隔条 -->
-    <div id="resizer" class="resizer"></div>
+### 模块 2：新建、编辑与状态流转
+- 新建打开空白草稿，编辑回显隔离草稿（取消不污染原数据），保存后实时更新列表与统计。
 
-    <!-- 右侧：实时可交互原型外壳 -->
-    <section id="protoPane" class="flex-1 flex flex-col min-w-0 bg-slate-100 overflow-hidden relative">
-      <!--
-        #protoCanvas：目标项目真实 UI 挂载区（UI 组件库 Drawer/Modal 请指定挂载到此容器内，如 Naive UI to="#protoCanvas" :trap-focus="false"）。
-        已有前端项目请将 #protoCanvas 内部替换为项目真实布局外壳（如侧栏+主工作区）与真实组件库渲染，不要保留下方 0→1 示例窄卡片！
-      -->
-      <div id="protoCanvas" class="flex-1 flex flex-col min-h-0 overflow-hidden relative">
+| 触发条件 | 业务动作 | 异常与边界兜底 |
+| :--- | :--- | :--- |
+| 必填项未填完整 | 阻止提交并提示缺失项 | 保留用户已填草稿内容 |
+| 执行删除等高危操作 | 弹出独立确认弹窗说明影响 | 取消不改变原记录状态 |
 
-      <!-- 原型演示外壳：多页面预览切换栏（非业务页面内导航，与页面内业务按钮区分命名） -->
-      <div class="h-10 shrink-0 bg-slate-200/70 border-b border-slate-200 px-4 flex items-center justify-between gap-2 text-xs">
-        <div class="flex items-center gap-1.5">
-          <span class="text-slate-500 select-none">页面预览</span>
-          <button data-proto-view="list" class="proto-view-tab px-2.5 py-1 rounded bg-white text-slate-900 font-medium shadow-sm">列表视图</button>
-          <button data-proto-view="form" class="proto-view-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900">表单视图</button>
-        </div>
-        <span id="toastTip" class="text-brand-600 font-medium hidden"></span>
-      </div>
+---
 
-      <!-- 原型视口画布 -->
-      <div class="flex-1 overflow-y-auto p-4 sm:p-5">
-        <div id="viewportFrame" class="max-w-5xl mx-auto bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden transition-all duration-200">
+## 四、角色权限与待确认事项
+- **权限规则**：说明不同角色的可见范围与可操作按钮差异。
+- **待确认项**：列出仍需拍板的业务决策点及默认建议方案。
+  </script>
 
-          <!-- 子视图 A：申请列表页 -->
-          <div id="viewList">
-            <!-- 页头（左右基准线严格对齐） -->
-            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
-              <h2 class="text-base font-semibold text-slate-900 whitespace-nowrap">采购申请</h2>
-              <button id="goCreateBtn" data-req="REQ-04" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium whitespace-nowrap">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                <span>新建申请</span>
-              </button>
-            </div>
+  <!-- ==================== 数据源 B：研发实现（独立工程板块，只写代码锚点/契约/枚举/组件映射干货，不重抄产品文案） ==================== -->
+  <script type="text/markdown" id="dev-markdown">
+# __PRD_TITLE__ · 研发实现规格
 
-            <!-- 筛选栏（无多余描述 label，靠分段控件与搜索框图标自解释） -->
-            <div data-req="REQ-01" class="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-md text-xs overflow-x-auto max-w-full">
-                <button data-status="all" class="status-tab px-2.5 py-1 rounded bg-white text-slate-900 font-medium shadow-sm whitespace-nowrap">全部</button>
-                <button data-status="待审核" class="status-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">待审核</button>
-                <button data-status="待财务复核" class="status-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">待财务复核</button>
-                <button data-status="已通过" class="status-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">已通过</button>
-                <button data-status="已驳回" class="status-tab px-2.5 py-1 rounded text-slate-600 hover:text-slate-900 whitespace-nowrap">已驳回</button>
-              </div>
+> 本篇仅沉淀工程落地所需的代码锚点、接口契约、组件映射与编码约束，产品业务逻辑以「产品文档」与「交互 Demo」为准，不在此重复堆砌。
 
-              <div class="relative w-full sm:w-60 mobile-full">
-                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                <input id="searchInput" type="text" placeholder="搜索单号或申请名称" class="w-full h-8 pl-8 pr-3 rounded-md border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
-              </div>
-            </div>
+---
 
-            <!-- 正常态表格 -->
-            <div id="stateDefault" data-req="REQ-02" class="overflow-x-auto">
-              <table class="w-full text-xs border-collapse">
-                <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
-                  <tr>
-                    <th class="text-left font-medium px-5 py-2.5 whitespace-nowrap">申请单</th>
-                    <th class="text-left font-medium px-4 py-2.5 whitespace-nowrap">状态</th>
-                    <th class="text-right font-medium px-4 py-2.5 whitespace-nowrap">金额（元）</th>
-                    <th class="text-left font-medium px-4 py-2.5 whitespace-nowrap">部门</th>
-                    <th class="text-left font-medium px-4 py-2.5 whitespace-nowrap">申请人</th>
-                    <th class="text-left font-medium px-4 py-2.5 whitespace-nowrap">更新时间</th>
-                    <th class="text-right font-medium px-5 py-2.5 whitespace-nowrap sticky-action bg-slate-50">操作</th>
-                  </tr>
-                </thead>
-                <tbody id="tableBody" class="divide-y divide-slate-100 bg-white"></tbody>
-              </table>
-            </div>
+## 一、参考源码与目标落盘路径
 
-            <!-- 空态（自动区分：首次无数据仅引导页头既有新建按钮，不重复放按钮；筛选无结果提供唯一的清空筛选按钮） -->
-            <div id="stateEmpty" data-req="REQ-05" class="hidden py-16 px-6 text-center">
-              <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-                <i data-lucide="inbox" class="w-5 h-5"></i>
-              </div>
-              <p id="emptyTitle" class="text-sm font-medium text-slate-800 mb-1">还没有采购申请</p>
-              <p id="emptyDesc" class="text-xs text-slate-500">点击右上角「新建申请」即可发起第一笔采购，并在此跟踪审核进度</p>
-              <button id="resetFilterBtn" class="hidden mt-4 h-8 px-3 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700">清空筛选</button>
-            </div>
+| 模块 / 职责 | 参考源码路径（复用 / 迁移来源） | 目标仓库落盘路径 | 动作 |
+| :--- | :--- | :--- | :--- |
+| 页面主入口 | `path/to/reference/Page.vue` | `src/pages/feature/index.vue` | 新增 / 修改 |
+| 通用选择器 | `path/to/shared/Select.vue` | `src/components/SharedSelect.vue` | 复用 |
 
-            <!-- 加载态 -->
-            <div id="stateLoading" class="hidden p-5 space-y-3 animate-pulse">
-              <div class="h-8 bg-slate-100 rounded"></div>
-              <div class="h-9 bg-slate-100 rounded"></div>
-              <div class="h-9 bg-slate-100 rounded"></div>
-              <div class="h-9 bg-slate-100 rounded"></div>
-            </div>
+---
 
-            <!-- 异常态 -->
-            <div id="stateError" class="hidden py-16 px-6 text-center">
-              <div class="w-10 h-10 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto mb-3">
-                <i data-lucide="alert-circle" class="w-5 h-5"></i>
-              </div>
-              <p class="text-sm font-medium text-slate-800 mb-1">内容暂时加载不出来</p>
-              <p class="text-xs text-slate-500 mb-4">网络不太稳定，请稍后重试</p>
-              <button id="retryBtn" class="h-8 px-3 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium">重新加载</button>
-            </div>
+## 二、接口契约与后端改造边界
 
-            <!-- 表尾计数（严格与左右边缘对齐） -->
-            <div class="px-5 py-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-              <span id="rowCount" class="tabular-nums">共 4 条</span>
-              <span class="tabular-nums">第 1 / 1 页</span>
-            </div>
-          </div>
+### 1. 既有接口复用矩阵
+| 业务动作 | 方法与路径 | 关键入参 / 出参核对结论 |
+| :--- | :--- | :--- |
+| 列表查询 | `GET /api/items` | 支持分页与关键词过滤，默认按创建时间倒序 |
+| 保存变更 | `POST /api/items` / `PATCH /api/items/:id` | 提交前校验必填项并处理并发防重 |
 
-          <!-- 子视图 B：新建申请表单（保留精简字段 Label；仅在底部保留唯一「取消」返回入口，页头不重复放返回按钮） -->
-          <div id="viewForm" data-req="REQ-04" class="hidden">
-            <div class="px-5 py-4 border-b border-slate-200">
-              <h2 class="text-base font-semibold text-slate-900">新建采购申请</h2>
-            </div>
-            <form id="createForm" class="p-5 space-y-4 max-w-lg">
-              <div>
-                <label for="fTitle" class="block text-xs font-medium text-slate-700 mb-1">申请名称</label>
-                <input id="fTitle" type="text" required value="研发测试机采购（4 台）" class="w-full h-8 px-3 rounded-md border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 mobile-stack gap-4">
-                <div data-req="BR-01">
-                  <label for="fAmount" class="block text-xs font-medium text-slate-700 mb-1">申请金额（元）</label>
-                  <input id="fAmount" type="number" min="1" step="0.01" value="52000" class="w-full h-8 px-3 rounded-md border border-slate-200 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-500" />
-                </div>
-                <div>
-                  <label for="fDate" class="block text-xs font-medium text-slate-700 mb-1">期望交付日期</label>
-                  <input id="fDate" type="date" value="2027-01-15" class="w-full h-8 px-3 rounded-md border border-slate-200 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-500" />
-                </div>
-              </div>
-              <div id="financeNotice" class="rounded-md bg-blue-50 border border-blue-200 px-3 py-2 text-xs text-blue-700">
-                金额已达 50,000 元，提交后将自动增加「财务复核」节点。
-              </div>
-              <div>
-                <label for="fNote" class="block text-xs font-medium text-slate-700 mb-1">用途说明（选填）</label>
-                <textarea id="fNote" rows="2" class="w-full p-2.5 rounded-md border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">用于自动化回归测试集群扩容。</textarea>
-              </div>
-              <div class="pt-2 flex items-center gap-2">
-                <button type="submit" class="h-8 px-4 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium">提交申请</button>
-                <button type="button" id="cancelFormBtn" class="h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50">取消</button>
-              </div>
-            </form>
-          </div>
+### 2. 需新增 / 改造后端接口标记（如有）
+- 明确标注现有接口无法支撑、需后端新增或改造的契约（交互 Demo 已模拟目标态闭环，生产落地以此契约为前置条件）。
 
-        </div>
-      </div>
+---
 
-      <!-- 详情抽屉（支持全文完整展示与单号复制，弥补单行表格触屏无 hover 限制） -->
-      <div id="detailDrawer" class="hidden absolute inset-y-0 right-0 w-full sm:w-96 bg-white border-l border-slate-200 shadow-xl z-30 flex flex-col">
-        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
-          <span class="font-semibold text-slate-900">申请详情</span>
-          <button id="closeDrawer" class="p-1 rounded hover:bg-slate-100 text-slate-500" aria-label="关闭">
-            <i data-lucide="x" class="w-4 h-4"></i>
-          </button>
-        </div>
-        <div id="drawerBody" data-req="REQ-03" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs"></div>
-        <div class="px-5 py-3 border-t border-slate-200 flex items-center justify-end gap-2">
-          <button id="withdrawBtn" data-req="BR-02" class="h-8 px-3 rounded-md border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50">撤回申请</button>
-          <button id="approveBtn" class="h-8 px-3 rounded-md bg-brand-600 text-xs font-medium text-white hover:bg-brand-700">同意</button>
-        </div>
-      </div>
-      </div>
-    </section>
+## 三、UI 组件映射与状态编排要点
 
-    <!-- 规则浮动气泡（置于 <main> 层级，跨分栏与窄屏 Tab 切换保持可见） -->
-    <div id="reqPopover" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] sm:w-96 bg-slate-900 text-white rounded-lg shadow-xl p-3.5 z-40">
-      <div class="flex items-center justify-between gap-2 mb-1">
-        <span id="popoverBadge" class="text-[11px] font-mono font-semibold bg-brand-500 px-1.5 py-0.5 rounded">REQ-01</span>
-        <div class="flex items-center gap-2.5">
-          <button type="button" id="jumpToDocBtn" class="lg:hidden text-[11px] text-blue-300 hover:text-white underline">查看文档定位</button>
-          <button id="closePopover" class="text-slate-400 hover:text-white" aria-label="关闭提示">
-            <i data-lucide="x" class="w-3.5 h-3.5"></i>
-          </button>
-        </div>
-      </div>
-      <div id="popoverTitle" class="font-semibold text-xs mb-1"></div>
-      <p id="popoverDesc" class="text-xs text-slate-300 leading-relaxed"></p>
-    </div>
-  </main>
+| 页面区域 | 目标组件库实现方式 | 关键状态与边界处理 |
+| :--- | :--- | :--- |
+| 主列表与分页 | 使用项目标准表格与分页组件 | 固定右侧操作列，超长单行省略配悬浮全文 |
+| 抽屉与二级弹窗 | `Drawer` 与二级 `Modal` 状态独立管理 | 打开确认弹窗时保留底层抽屉草稿与滚动位置 |
+
+---
+
+## 四、工程编码硬约束（枚举与常量统一收口）
+
+所有 `type`、`status`、`role`、`mode` 等枚举与固定选项必须集中收口至常量目录（遵循目标项目 TS `enum` 或 `as const` 规范），严禁在模板或判断中散落魔法数字/魔法字符串：
+
+- `ITEM_STATUS` + `ITEM_STATUS_LABEL_MAP` + `ITEM_STATUS_OPTIONS`
+
+---
+
+## 五、实施任务拆分与核心测试点
+- [ ] T1：常量枚举定义与 API 接口层封装
+- [ ] T2：主工作台筛选、列表与分页联调
+- [ ] T3：抽屉草稿隔离、保存编排与异常重试测试
+  </script>
 
   <script>
-    // 1. 需求与业务规则字典（二次修改时须与左侧 PRD 同步更新）
-    const REQ_META = {
-      'REQ-01': { title: '快速检索与状态切换', desc: '顶部状态分段控件 + 搜索框，实时过滤单号或名称，无多余前置描述标签。', view: 'list', state: 'default' },
-      'REQ-02': { title: '高密度单行列表与列序', desc: '列按认知顺序排列，单元格全部单行不折行，表头与内容对齐一致，固定操作列悬停背景同步。', view: 'list', state: 'default' },
-      'REQ-03': { title: '抽屉式详情与全文可复制', desc: '点击操作列唯一的「查看」入口滑出抽屉，完整显示列表中被截断的长标题与说明，支持一键复制单号。', view: 'list', state: 'default', drawer: 'CG-20261229-01' },
-      'REQ-04': { title: '新建表单与金额分流提示', desc: '数据录入态保留清晰精简的字段名，金额达到 50,000 元即时提示需经过财务复核。', view: 'form' },
-      'REQ-05': { title: '空态与异常兜底', desc: '用自然人话提示无结果或网络异常，并提供「清空筛选 / 重新加载」一键恢复入口。', view: 'list', state: 'empty' },
-      'BR-01': { title: '大额自动进入财务复核', desc: '当申请金额 ≥ 50,000 元时，部门审核通过后自动流转至「待财务复核」；未配置复核人则转部门主管。', view: 'list', state: 'default' },
-      'BR-02': { title: '已通过单据撤回权限限制', desc: '状态为「已通过」的申请仅管理员可撤回，普通成员点击「撤回申请」时提示联系管理员处理。', view: 'list', state: 'default', drawer: 'CG-20261228-09' }
-    };
+    'use strict';
 
-    // 2. 真实感模拟数据
-    const ROWS = [
-      { id: 'CG-20261229-01', title: '华东一号仓无线条码扫描枪与充电底座增补采购（20 套）', status: '待财务复核', amount: 58400, dept: '供应链中心', owner: '陈思远', updated: '2026-12-29 14:20', note: '双旦大促出库峰值备货使用，含三年原厂换新维保。' },
-      { id: 'CG-20261229-02', title: '设计部广色域显示器硬件校色仪采购', status: '待审核', amount: 12600, dept: '产品设计部', owner: '林知夏', updated: '2026-12-29 11:05', note: '用于季度品牌视觉物料印刷前色彩统一校准。' },
-      { id: 'CG-20261228-09', title: '年度重点客户答谢会定制礼盒采购', status: '已通过', amount: 34800, dept: '市场品牌部', owner: '周明轩', updated: '2026-12-28 17:42', note: '共 120 份，已确认供应商排期与发票开具资质。' },
-      { id: 'CG-20261227-04', title: '新品发布会现场摄影灯光器材临时租赁', status: '已驳回', amount: 6500, dept: '内容运营部', owner: '许嘉禾', updated: '2026-12-27 16:15', note: '驳回原因：缺少两家以上供应商比价单，补充后可重新提交。' }
-    ];
+    /* ==================== 1. 悬浮胶囊拖拽 + 双 Markdown 文档渲染与导出引擎 ==================== */
+    (function initQIdeaShell() {
+      const $ = id => document.getElementById(id);
+      const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-    const STATUS_STYLE = {
-      '待审核': 'bg-amber-50 text-amber-700 border-amber-200',
-      '待财务复核': 'bg-blue-50 text-blue-700 border-blue-200',
-      '已通过': 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      '已驳回': 'bg-rose-50 text-rose-700 border-rose-200'
-    };
+      const protoPane = $('protoPane');
+      const docPane = $('docPane');
+      const pill = $('qiFloatPill');
+      const docArticle = $('qiDocArticle');
+      const docScroll = $('qiDocScroll');
+      const copyBtn = $('qiCopyMdBtn');
+      const exportBtn = $('qiExportMdBtn');
+      const backBtn = $('qiBackProtoBtn');
+      const tabBtns = Array.from(document.querySelectorAll('[data-doc-tab]'));
+      const pillBtns = Array.from(document.querySelectorAll('[data-pill-view]'));
 
-    // 3. 全局布局与视图状态（避免桌面/窄屏 resize 及 仅文档→分栏 宽度锁死）
-    let desktopLayout = 'split'; // 'split' | 'proto' | 'doc'
-    let mobileTab = 'doc';       // 'doc' | 'proto'
-    let savedSplitWidth = '40%';
-    let currentView = 'list';    // 'list' | 'form'
-    let currentStatus = 'all';
-    let annotateMode = false;
-    let activeDrawerId = null;
-    let activeReqId = null;
+      let activeView = 'proto'; // 'proto' | 'prd' | 'dev'
+      let activeDocTab = 'prd'; // 'prd' | 'dev'
+      let mermaidInited = false;
 
-    const formatMoney = n => Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      function getRawMarkdown(tab) {
+        const el = $(tab === 'dev' ? 'dev-markdown' : 'prd-markdown');
+        if (!el) return '';
+        return el.textContent.replace(/<\\\/script>/gi, '</' + 'script>').replace(/^\n+|\s+$/g, '') + '\n';
+      }
 
-    function setStatusFilter(status) {
-      currentStatus = status;
-      document.querySelectorAll('.status-tab').forEach(t => {
-        const active = t.dataset.status === status;
-        t.classList.toggle('bg-white', active);
-        t.classList.toggle('text-slate-900', active);
-        t.classList.toggle('font-medium', active);
-        t.classList.toggle('shadow-sm', active);
-        t.classList.toggle('text-slate-600', !active);
-      });
-    }
+      // 离线/CSP 兜底轻量 Markdown 解析器（当 marked CDN 未加载时自动接管）
+      function fallbackMarkdownToHtml(md) {
+        const blocks = [];
+        const text = md.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+          const idx = blocks.length;
+          if (lang.toLowerCase() === 'mermaid') {
+            blocks.push(`<pre class="mermaid">${escapeHtml(code.trim())}</pre>`);
+          } else {
+            blocks.push(`<pre><code class="language-${escapeHtml(lang)}">${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`);
+          }
+          return `\n@@QI_BLOCK_${idx}@@\n`;
+        });
+        const inline = s => escapeHtml(s)
+          .replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
 
-    function showToast(msg) {
-      const tip = document.getElementById('toastTip');
-      tip.textContent = msg;
-      tip.classList.remove('hidden');
-      clearTimeout(showToast._timer);
-      showToast._timer = setTimeout(() => tip.classList.add('hidden'), 2400);
-    }
+        const lines = text.split('\n');
+        const out = [];
+        let i = 0;
+        while (i < lines.length) {
+          const line = lines[i];
+          const trimmed = line.trim();
+          if (!trimmed) { i++; continue; }
+          const mBlock = trimmed.match(/^@@QI_BLOCK_(\d+)@@$/);
+          if (mBlock) { out.push(blocks[Number(mBlock[1])]); i++; continue; }
+          if (/^---+$/.test(trimmed)) { out.push('<hr/>'); i++; continue; }
+          const mHead = trimmed.match(/^(#{1,4})\s+(.+)$/);
+          if (mHead) { const lv = mHead[1].length; out.push(`<h${lv}>${inline(mHead[2])}</h${lv}>`); i++; continue; }
+          if (trimmed.startsWith('>')) {
+            const q = [];
+            while (i < lines.length && lines[i].trim().startsWith('>')) { q.push(inline(lines[i].trim().replace(/^>\s?/, ''))); i++; }
+            out.push(`<blockquote>${q.join('<br/>')}</blockquote>`);
+            continue;
+          }
+          if (trimmed.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
+            const splitRow = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => inline(c.trim()));
+            const headers = splitRow(line);
+            i += 2;
+            const rows = [];
+            while (i < lines.length && lines[i].trim().includes('|')) { rows.push(splitRow(lines[i])); i++; }
+            out.push(`<table><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+            continue;
+          }
+          if (/^[-*]\s+/.test(trimmed)) {
+            const items = [];
+            while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) { items.push(`<li>${inline(lines[i].trim().replace(/^[-*]\s+/, ''))}</li>`); i++; }
+            out.push(`<ul>${items.join('')}</ul>`);
+            continue;
+          }
+          if (/^\d+\.\s+/.test(trimmed)) {
+            const items = [];
+            while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) { items.push(`<li>${inline(lines[i].trim().replace(/^\d+\.\s+/, ''))}</li>`); i++; }
+            out.push(`<ol>${items.join('')}</ol>`);
+            continue;
+          }
+          out.push(`<p>${inline(trimmed)}</p>`);
+          i++;
+        }
+        return out.join('\n');
+      }
 
-    // 统一布局控制器
-    function applyLayout() {
-      const isDesktop = window.innerWidth >= 1024;
-      const doc = document.getElementById('docPane');
-      const proto = document.getElementById('protoPane');
-      const resizer = document.getElementById('resizer');
+      function renderMarkdownView(tab) {
+        activeDocTab = tab === 'dev' ? 'dev' : 'prd';
+        tabBtns.forEach(btn => {
+          const isAct = btn.dataset.docTab === activeDocTab;
+          btn.classList.toggle('active', isAct);
+          btn.setAttribute('aria-selected', String(isAct));
+        });
+        const raw = getRawMarkdown(activeDocTab);
+        let html = '';
+        try {
+          const markedApi = window.marked && (typeof window.marked.parse === 'function' ? window.marked : (window.marked.marked && typeof window.marked.marked.parse === 'function' ? window.marked.marked : null));
+          if (markedApi) {
+            const parsed = markedApi.parse(raw, { gfm: true, breaks: false });
+            html = typeof parsed === 'string' ? parsed : fallbackMarkdownToHtml(raw);
+          } else {
+            html = fallbackMarkdownToHtml(raw);
+          }
+        } catch (e) {
+          html = fallbackMarkdownToHtml(raw);
+        }
+        docArticle.innerHTML = html;
 
-      if (isDesktop) {
-        if (desktopLayout === 'split') {
-          doc.classList.remove('hidden');
-          doc.style.width = savedSplitWidth;
-          proto.classList.remove('hidden');
-          resizer.classList.remove('hidden');
-        } else if (desktopLayout === 'proto') {
-          doc.classList.add('hidden');
-          proto.classList.remove('hidden');
-          resizer.classList.add('hidden');
+        // 将 marked 生成的 language-mermaid 代码块转为 mermaid 容器并渲染
+        docArticle.querySelectorAll('pre > code.language-mermaid').forEach(codeEl => {
+          const pre = codeEl.parentElement;
+          const mermaidPre = document.createElement('pre');
+          mermaidPre.className = 'mermaid';
+          mermaidPre.textContent = codeEl.textContent;
+          pre.replaceWith(mermaidPre);
+        });
+
+        docScroll.scrollTop = 0;
+        try {
+          if (window.mermaid) {
+            if (!mermaidInited) {
+              window.mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'strict' });
+              mermaidInited = true;
+            }
+            const nodes = docArticle.querySelectorAll('.mermaid');
+            if (nodes.length) window.mermaid.run({ nodes }).catch(() => {});
+          }
+        } catch (e) {}
+      }
+
+      function switchView(target) {
+        activeView = target;
+        pillBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.pillView === target));
+        if (target === 'proto') {
+          docPane.classList.add('qi-hidden');
+          protoPane.classList.remove('qi-hidden');
         } else {
-          doc.classList.remove('hidden');
-          doc.style.width = '100%';
-          proto.classList.add('hidden');
-          resizer.classList.add('hidden');
+          protoPane.classList.add('qi-hidden');
+          docPane.classList.remove('qi-hidden');
+          renderMarkdownView(target);
         }
-      } else {
-        resizer.classList.add('hidden');
-        doc.style.width = '100%';
-        doc.classList.toggle('hidden', mobileTab !== 'doc');
-        proto.classList.toggle('hidden', mobileTab !== 'proto');
       }
 
-      document.querySelectorAll('.layout-btn').forEach(b => {
-        const active = b.dataset.layout === desktopLayout;
-        b.classList.toggle('bg-white', active);
-        b.classList.toggle('text-slate-900', active);
-        b.classList.toggle('shadow-sm', active);
-        b.classList.toggle('font-medium', active);
-        b.classList.toggle('text-slate-600', !active);
-      });
+      // 悬浮胶囊拖拽与点击防误触（不调用 setPointerCapture 抢夺子按钮 click 目标）
+      (function initDraggablePill() {
+        const STORAGE_KEY = 'q-idea-pill-pos';
+        let dragging = false, moved = false, suppressClick = false;
+        let startX = 0, startY = 0, origLeft = 0, origTop = 0;
 
-      document.querySelectorAll('.mobile-tab').forEach(t => {
-        const active = t.dataset.mobileTab === mobileTab;
-        t.classList.toggle('text-brand-600', active);
-        t.classList.toggle('border-b-2', active);
-        t.classList.toggle('border-brand-600', active);
-        t.classList.toggle('font-semibold', active);
-        t.classList.toggle('text-slate-600', !active);
-      });
-    }
+        function clampPosition(left, top) {
+          const rect = pill.getBoundingClientRect();
+          const w = rect.width || 220;
+          const h = rect.height || 36;
+          const maxL = Math.max(8, window.innerWidth - w - 8);
+          const maxT = Math.max(8, window.innerHeight - h - 8);
+          return {
+            left: Math.min(Math.max(8, left), maxL),
+            top: Math.min(Math.max(8, top), maxT)
+          };
+        }
 
-    function setProtoView(view) {
-      currentView = view;
-      document.getElementById('viewList').classList.toggle('hidden', view !== 'list');
-      document.getElementById('viewForm').classList.toggle('hidden', view !== 'form');
-      if (view !== 'list') closeDrawer();
-      document.querySelectorAll('.proto-view-tab').forEach(btn => {
-        const active = btn.dataset.protoView === view;
-        btn.classList.toggle('bg-white', active);
-        btn.classList.toggle('text-slate-900', active);
-        btn.classList.toggle('font-medium', active);
-        btn.classList.toggle('shadow-sm', active);
-        btn.classList.toggle('text-slate-600', !active);
-      });
-    }
+        function applyPos(left, top) {
+          const pos = clampPosition(left, top);
+          pill.style.left = pos.left + 'px';
+          pill.style.top = pos.top + 'px';
+          pill.style.bottom = 'auto';
+          pill.style.right = 'auto';
+          return pos;
+        }
 
-    function renderTable() {
-      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
-      const filtered = ROWS.filter(r => {
-        const matchStatus = currentStatus === 'all' || r.status === currentStatus;
-        const matchText = !keyword || r.id.toLowerCase().includes(keyword) || r.title.toLowerCase().includes(keyword);
-        return matchStatus && matchText;
-      });
-
-      const tbody = document.getElementById('tableBody');
-      tbody.innerHTML = filtered.map(r => `
-        <tr class="group hover:bg-slate-50 transition">
-          <td class="px-5 py-2.5 max-w-[260px] whitespace-nowrap">
-            <span class="block w-full truncate font-medium text-slate-900" title="${esc(r.id)} · ${esc(r.title)}">${esc(r.title)}</span>
-          </td>
-          <td class="px-4 py-2.5 whitespace-nowrap">
-            <span ${r.amount >= 50000 ? 'data-req="BR-01"' : ''} class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_STYLE[r.status] || 'bg-slate-100 text-slate-600'}">${esc(r.status)}</span>
-          </td>
-          <td class="px-4 py-2.5 text-right tabular-nums whitespace-nowrap text-slate-800">${formatMoney(r.amount)}</td>
-          <td class="px-4 py-2.5 whitespace-nowrap text-slate-600">${esc(r.dept)}</td>
-          <td class="px-4 py-2.5 whitespace-nowrap text-slate-600">${esc(r.owner)}</td>
-          <td class="px-4 py-2.5 whitespace-nowrap tabular-nums text-slate-500">${esc(r.updated)}</td>
-          <td class="px-5 py-2.5 text-right whitespace-nowrap sticky-action bg-white group-hover:bg-slate-50 transition">
-            <button data-open-id="${esc(r.id)}" data-req="REQ-03" class="text-brand-600 hover:text-brand-700 font-medium">查看</button>
-          </td>
-        </tr>
-      `).join('');
-
-      document.getElementById('rowCount').textContent = `共 ${filtered.length} 条`;
-
-      if (document.getElementById('stateSwitcher').value === 'default') {
-        const isEmpty = filtered.length === 0;
-        if (isEmpty) renderEmptyState(ROWS.length === 0 ? 'initial' : 'filter');
-        document.getElementById('stateDefault').classList.toggle('hidden', isEmpty);
-        document.getElementById('stateEmpty').classList.toggle('hidden', !isEmpty);
-      }
-
-      document.querySelectorAll('[data-open-id]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          if (annotateMode) return;
-          openDrawer(btn.dataset.openId);
-        });
-      });
-    }
-
-    function renderEmptyState(mode) {
-      const isInitial = mode === 'initial';
-      document.getElementById('emptyTitle').textContent = isInitial ? '还没有采购申请' : '暂时没有符合条件的申请';
-      document.getElementById('emptyDesc').textContent = isInitial
-        ? '点击右上角「新建申请」即可发起第一笔采购，并在此跟踪审核进度'
-        : '可以清空筛选条件后重新查看';
-      document.getElementById('resetFilterBtn').classList.toggle('hidden', isInitial);
-    }
-
-    function setProtoState(state) {
-      ['Default', 'Empty', 'Loading', 'Error'].forEach(k => {
-        document.getElementById('state' + k).classList.add('hidden');
-      });
-      document.getElementById('stateSwitcher').value = state;
-      if (state === 'default') {
-        renderTable();
-      } else {
-        if (state === 'empty') renderEmptyState('initial');
-        document.getElementById('state' + state[0].toUpperCase() + state.slice(1)).classList.remove('hidden');
-      }
-    }
-
-    function openDrawer(id) {
-      const r = ROWS.find(x => x.id === id) || ROWS[0];
-      if (!r) return;
-      activeDrawerId = r.id;
-      document.getElementById('drawerBody').innerHTML = `
-        <div class="space-y-3">
-          <div>
-            <div class="text-slate-400 mb-0.5">申请名称</div>
-            <div class="font-medium text-slate-900 leading-relaxed select-all">${esc(r.title)}</div>
-          </div>
-          <div class="grid grid-cols-3 gap-y-3 items-center pt-2 border-t border-slate-100">
-            <span class="text-slate-500">单号</span>
-            <span class="col-span-2 flex items-center gap-2 font-mono text-slate-800">
-              <span class="select-all">${esc(r.id)}</span>
-              <button type="button" id="copyIdBtn" data-copy="${esc(r.id)}" class="text-[11px] text-brand-600 hover:underline">复制</button>
-            </span>
-            <span class="text-slate-500">状态</span>
-            <span class="col-span-2"><span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium border ${STATUS_STYLE[r.status] || 'bg-slate-100 text-slate-600'}">${esc(r.status)}</span></span>
-            <span class="text-slate-500">金额</span>
-            <span class="col-span-2 font-semibold tabular-nums text-slate-900">¥ ${formatMoney(r.amount)}</span>
-            <span class="text-slate-500">所属部门</span>
-            <span class="col-span-2 text-slate-800">${esc(r.dept)}</span>
-            <span class="text-slate-500">申请人</span>
-            <span class="col-span-2 text-slate-800">${esc(r.owner)}</span>
-            <span class="text-slate-500">更新时间</span>
-            <span class="col-span-2 tabular-nums text-slate-800">${esc(r.updated)}</span>
-          </div>
-          <div class="pt-2 border-t border-slate-100">
-            <div class="text-slate-400 mb-1">说明与备注</div>
-            <p class="text-slate-700 leading-relaxed select-all">${esc(r.note)}</p>
-          </div>
-        </div>
-      `;
-      document.getElementById('detailDrawer').classList.remove('hidden');
-      const copyBtn = document.getElementById('copyIdBtn');
-      if (copyBtn) {
-        copyBtn.addEventListener('click', () => {
-          if (navigator.clipboard) navigator.clipboard.writeText(copyBtn.dataset.copy).catch(() => {});
-          showToast(`已复制单号 ${copyBtn.dataset.copy}`);
-        });
-      }
-    }
-
-    function closeDrawer() {
-      activeDrawerId = null;
-      document.getElementById('detailDrawer').classList.add('hidden');
-    }
-
-    function clearHighlights() {
-      document.querySelectorAll('.req-highlight').forEach(el => el.classList.remove('req-highlight'));
-      document.querySelectorAll('.req-item-active').forEach(el => el.classList.remove('req-item-active'));
-    }
-
-    function showPopover(reqId) {
-      const meta = REQ_META[reqId];
-      if (!meta) return;
-      activeReqId = reqId;
-      document.getElementById('popoverBadge').textContent = reqId;
-      document.getElementById('popoverTitle').textContent = meta.title;
-      document.getElementById('popoverDesc').textContent = meta.desc;
-      document.getElementById('reqPopover').classList.remove('hidden');
-    }
-
-    // 核心联动：自动穿透隐藏视图、异常态、详情抽屉与窄屏 Tab
-    function focusReq(reqId, elDataset = {}) {
-      clearHighlights();
-      const meta = REQ_META[reqId] || {};
-      const targetView = elDataset.targetView || meta.view || 'list';
-      const targetState = elDataset.targetState || meta.state || 'default';
-      const targetDrawer = elDataset.targetDrawer || meta.drawer || null;
-
-      // 1. 确保右侧原型可见
-      if (window.innerWidth >= 1024 && desktopLayout === 'doc') {
-        desktopLayout = 'split';
-        applyLayout();
-      } else if (window.innerWidth < 1024 && mobileTab !== 'proto') {
-        mobileTab = 'proto';
-        applyLayout();
-      }
-
-      // 2. 自动切换到目标子页面、状态与抽屉（优先调用 Vue/React 组件库实例注册的 window.__PROTO_API__）
-      const bridge = window.__PROTO_API__;
-      if (bridge) {
-        if (typeof bridge.switchView === 'function') bridge.switchView(targetView);
-        if (typeof bridge.switchState === 'function') bridge.switchState(targetState);
-        document.getElementById('stateSwitcher').value = targetState;
-        if (targetDrawer && typeof bridge.openDrawer === 'function') bridge.openDrawer(targetDrawer);
-        else if (!targetDrawer && typeof bridge.closeDrawer === 'function') bridge.closeDrawer();
-      } else {
-        setProtoView(targetView);
-        if (targetView === 'list') {
-          if (targetState === 'default' && (currentStatus !== 'all' || document.getElementById('searchInput').value)) {
-            setStatusFilter('all');
-            document.getElementById('searchInput').value = '';
+        try {
+          const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
+          if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') {
+            requestAnimationFrame(() => applyPos(saved.left, saved.top));
           }
-          setProtoState(targetState);
-          if (targetDrawer) openDrawer(targetDrawer);
-          else closeDrawer();
-        }
-      }
+        } catch (e) {}
 
-      // 3. 高亮左侧对应条目
-      const leftCard = document.querySelector(`[data-req-link="${reqId}"]`);
-      if (leftCard) {
-        leftCard.classList.add('req-item-active');
-        leftCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
+        pill.addEventListener('pointerdown', e => {
+          if (e.button !== 0) return;
+          const rect = pill.getBoundingClientRect();
+          dragging = true;
+          moved = false;
+          startX = e.clientX;
+          startY = e.clientY;
+          origLeft = rect.left;
+          origTop = rect.top;
+        });
 
-      // 4. 等待双帧（兼容 Vue/React nextTick 与组件库 Drawer/Modal 异步挂载）后定位并高亮右侧可见目标元素
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          const targets = Array.from(document.querySelectorAll('#protoPane [data-req]'))
-            .filter(el => (el.dataset.req || '').split(',').map(s => s.trim()).includes(reqId) && el.getClientRects().length > 0);
-          if (targets.length) {
-            targets.forEach(el => el.classList.add('req-highlight'));
-            targets[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        window.addEventListener('pointermove', e => {
+          if (!dragging) return;
+          const dx = e.clientX - startX;
+          const dy = e.clientY - startY;
+          if (!moved && Math.hypot(dx, dy) > 5) {
+            moved = true;
+            pill.classList.add('is-dragging');
           }
-          showPopover(reqId);
+          if (moved) {
+            e.preventDefault();
+            applyPos(origLeft + dx, origTop + dy);
+          }
         });
-      });
-    }
 
-    // 事件绑定
-    document.querySelectorAll('[data-req-link]').forEach(el => {
-      el.addEventListener('click', () => focusReq(el.dataset.reqLink, el.dataset));
-    });
-
-    document.getElementById('protoPane').addEventListener('click', (e) => {
-      if (!annotateMode) return;
-      const marked = e.target.closest('[data-req]');
-      if (!marked) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const firstReq = marked.dataset.req.split(',')[0].trim();
-      if (window.innerWidth >= 1024 && desktopLayout === 'proto') {
-        desktopLayout = 'split';
-        applyLayout();
-      }
-      clearHighlights();
-      marked.classList.add('req-highlight');
-      const leftCard = document.querySelector(`[data-req-link="${firstReq}"]`);
-      if (leftCard) {
-        leftCard.classList.add('req-item-active');
-        leftCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      showPopover(firstReq);
-    }, true);
-
-    document.getElementById('toggleAnnotate').addEventListener('click', (e) => {
-      annotateMode = !annotateMode;
-      document.getElementById('protoPane').classList.toggle('annotate-mode', annotateMode);
-      e.currentTarget.classList.toggle('bg-brand-600', annotateMode);
-      e.currentTarget.classList.toggle('text-white', annotateMode);
-      e.currentTarget.classList.toggle('border-brand-600', annotateMode);
-    });
-
-    document.querySelectorAll('.layout-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        desktopLayout = btn.dataset.layout;
-        applyLayout();
-      });
-    });
-
-    document.querySelectorAll('.mobile-tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        mobileTab = tab.dataset.mobileTab;
-        applyLayout();
-      });
-    });
-
-    window.addEventListener('resize', applyLayout);
-
-    // 桌面 / 手机视口切换
-    document.querySelectorAll('.vp-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const isMobileVp = btn.dataset.vp === 'mobile';
-        document.getElementById('viewportFrame').classList.toggle('viewport-mobile', isMobileVp);
-        document.querySelectorAll('.vp-btn').forEach(b => {
-          const active = b === btn;
-          b.classList.toggle('bg-white', active);
-          b.classList.toggle('text-slate-900', active);
-          b.classList.toggle('shadow-sm', active);
-          b.classList.toggle('font-medium', active);
-          b.classList.toggle('text-slate-600', !active);
-        });
-      });
-    });
-
-    // 子视图切换与表单交互
-    document.querySelectorAll('.proto-view-tab').forEach(btn => {
-      btn.addEventListener('click', () => setProtoView(btn.dataset.protoView));
-    });
-    document.getElementById('goCreateBtn').addEventListener('click', () => { if (!annotateMode) setProtoView('form'); });
-    document.getElementById('cancelFormBtn').addEventListener('click', () => setProtoView('list'));
-
-    document.getElementById('fAmount').addEventListener('input', (e) => {
-      const val = parseFloat(e.target.value) || 0;
-      document.getElementById('financeNotice').classList.toggle('hidden', val < 50000);
-    });
-
-    document.getElementById('createForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const title = document.getElementById('fTitle').value.trim();
-      const amount = parseFloat(document.getElementById('fAmount').value) || 0;
-      if (!title) return;
-      ROWS.unshift({
-        id: `CG-20261229-${String(ROWS.length + 1).padStart(2, '0')}`,
-        title,
-        status: amount >= 50000 ? '待财务复核' : '待审核',
-        amount,
-        dept: '研发中心',
-        owner: '当前用户',
-        updated: '2026-12-29 15:10',
-        note: document.getElementById('fNote').value.trim() || '—'
-      });
-      setStatusFilter('all');
-      document.getElementById('searchInput').value = '';
-      setProtoView('list');
-      setProtoState('default');
-      showToast('已提交新申请');
-    });
-
-    // 抽屉内业务规则演示（BR-02）
-    document.getElementById('withdrawBtn').addEventListener('click', () => {
-      if (annotateMode) return;
-      const r = ROWS.find(x => x.id === activeDrawerId);
-      if (r && r.status === '已通过') {
-        showToast('已通过的申请仅管理员可撤回，请联系管理员');
-      } else {
-        showToast('申请已撤回');
-        closeDrawer();
-      }
-    });
-    document.getElementById('approveBtn').addEventListener('click', () => {
-      if (annotateMode) return;
-      showToast('已同意该申请');
-      closeDrawer();
-    });
-
-    document.getElementById('stateSwitcher').addEventListener('change', (e) => {
-      if (window.__PROTO_API__ && typeof window.__PROTO_API__.switchState === 'function') {
-        window.__PROTO_API__.switchState(e.target.value);
-      } else {
-        setProtoView('list');
-        setProtoState(e.target.value);
-      }
-    });
-    document.getElementById('searchInput').addEventListener('input', renderTable);
-    document.getElementById('resetFilterBtn').addEventListener('click', () => {
-      if (annotateMode) return;
-      setStatusFilter('all');
-      document.getElementById('searchInput').value = '';
-      setProtoState('default');
-    });
-    document.getElementById('jumpToDocBtn').addEventListener('click', () => {
-      if (!activeReqId) return;
-      mobileTab = 'doc';
-      applyLayout();
-      requestAnimationFrame(() => {
-        const leftCard = document.querySelector(`[data-req-link="${activeReqId}"]`);
-        if (leftCard) {
-          leftCard.classList.add('req-item-active');
-          leftCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        function endDrag() {
+          if (!dragging) return;
+          dragging = false;
+          pill.classList.remove('is-dragging');
+          if (moved) {
+            suppressClick = true;
+            moved = false;
+            const rect = pill.getBoundingClientRect();
+            try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ left: rect.left, top: rect.top })); } catch (err) {}
+            setTimeout(() => { suppressClick = false; }, 0);
+          }
         }
+        window.addEventListener('pointerup', endDrag);
+        window.addEventListener('pointercancel', endDrag);
+
+        pill.addEventListener('click', e => {
+          if (suppressClick) {
+            e.preventDefault();
+            e.stopPropagation();
+            suppressClick = false;
+          }
+        }, true);
+
+        pillBtns.forEach(btn => {
+          btn.addEventListener('click', () => switchView(btn.dataset.pillView));
+        });
+
+        window.addEventListener('resize', () => {
+          if (pill.style.top && pill.style.top !== 'auto') {
+            const rect = pill.getBoundingClientRect();
+            applyPos(rect.left, rect.top);
+          }
+        });
+      })();
+
+      tabBtns.forEach(btn => btn.addEventListener('click', () => switchView(btn.dataset.docTab)));
+      backBtn.addEventListener('click', () => switchView('proto'));
+
+      // 复制 Markdown（兼容 https 与本地 file:// 双击打开）
+      let copyTimer = null;
+      copyBtn.addEventListener('click', async () => {
+        const raw = getRawMarkdown(activeDocTab);
+        let ok = false;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(raw);
+            ok = true;
+          }
+        } catch (e) {}
+        if (!ok) {
+          const ta = document.createElement('textarea');
+          ta.value = raw;
+          ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          try { ok = document.execCommand('copy'); } catch (e) {}
+          ta.remove();
+        }
+        copyBtn.textContent = ok ? '已复制 ✓' : '复制失败';
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => { copyBtn.textContent = '复制 Markdown'; }, 1600);
       });
-    });
-    document.getElementById('retryBtn').addEventListener('click', () => setProtoState('default'));
-    document.getElementById('closeDrawer').addEventListener('click', closeDrawer);
-    document.getElementById('closePopover').addEventListener('click', () => {
-      document.getElementById('reqPopover').classList.add('hidden');
-      clearHighlights();
-    });
-    window.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      const popover = document.getElementById('reqPopover');
-      if (!popover.classList.contains('hidden')) {
-        popover.classList.add('hidden');
-        clearHighlights();
-      } else if (activeDrawerId) {
-        closeDrawer();
+
+      // 导出干净的 .md 文件（兼容 https、本地 file:// 与 Safari/WebKit，延迟清理避免下载被提前中止）
+      let exportTimer = null;
+      exportBtn.addEventListener('click', () => {
+        const raw = getRawMarkdown(activeDocTab);
+        const slug = (document.documentElement.dataset.slug || document.title || 'document')
+          .replace(/[^\w\u4e00-\u9fa5-]+/g, '-').replace(/^-+|-+$/g, '') || 'document';
+        const filename = slug + (activeDocTab === 'dev' ? '-dev.md' : '-prd.md');
+        let blobUrl = '';
+        let href = '';
+        try {
+          if (location.protocol === 'file:' && raw.length < 1500000) {
+            href = 'data:text/markdown;charset=utf-8,' + encodeURIComponent(raw);
+          } else {
+            const blob = new Blob([raw], { type: 'text/markdown;charset=utf-8' });
+            blobUrl = URL.createObjectURL(blob);
+            href = blobUrl;
+          }
+        } catch (e) {
+          href = 'data:text/markdown;charset=utf-8,' + encodeURIComponent(raw);
+        }
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.rel = 'noopener';
+        a.href = href;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          a.remove();
+          if (blobUrl) URL.revokeObjectURL(blobUrl);
+        }, 10000);
+        exportBtn.textContent = '已导出 ✓';
+        clearTimeout(exportTimer);
+        exportTimer = setTimeout(() => { exportBtn.textContent = '导出 .md'; }, 1800);
+      });
+    })();
+
+    /* ==================== 2. 示例原型（实际生成时请按目标项目真实组件库替换，并保持抽屉/弹窗分层独立） ==================== */
+    (function initDemoPrototype() {
+      const $ = id => document.getElementById(id);
+      const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+      const state = {
+        keyword: '',
+        status: 'all',
+        // 抽屉层与二次确认弹窗层状态彻底分离，互不顶掉
+        drawer: null,      // { mode: 'create' | 'edit', id: number|null, draft: { title, owner } }
+        confirmId: null,   // 待确认删除的记录 ID
+        items: [
+          { id: 101, title: '示例事项 A：供应商资质年度复核', owner: '林晓岚', status: 'pending' },
+          { id: 102, title: '示例事项 B：产线实训设备采购预算', owner: '周明远', status: 'approved' },
+          { id: 103, title: '示例事项 C：新学期课程资源排期', owner: '陈静', status: 'pending' }
+        ]
+      };
+      const STATUS_MAP = { pending: '待处理', approved: '已通过' };
+      let toastTimer = null;
+
+      function toast(msg) {
+        const layer = $('toastLayer');
+        layer.innerHTML = `<div class="demo-toast">${esc(msg)}</div>`;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { layer.innerHTML = ''; }, 1800);
       }
-    });
 
-    document.querySelectorAll('.status-tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        setStatusFilter(tab.dataset.status);
-        renderTable();
-      });
-    });
+      function renderMain() {
+        const kw = state.keyword.trim().toLowerCase();
+        const rows = state.items.filter(it =>
+          (state.status === 'all' || it.status === state.status) &&
+          (!kw || it.title.toLowerCase().includes(kw) || it.owner.toLowerCase().includes(kw))
+        );
 
-    // 拖拽调整分栏宽度（记忆 savedSplitWidth，拖拽时禁用文本选中）
-    const resizer = document.getElementById('resizer');
-    const docPane = document.getElementById('docPane');
-    let dragging = false;
-    resizer.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      dragging = true;
-      resizer.classList.add('dragging');
-      document.body.classList.add('select-none');
-    });
-    window.addEventListener('mousemove', (e) => {
-      if (!dragging || window.innerWidth < 1024 || desktopLayout !== 'split') return;
-      const pct = Math.min(60, Math.max(25, (e.clientX / window.innerWidth) * 100));
-      savedSplitWidth = `${pct.toFixed(1)}%`;
-      docPane.style.width = savedSplitWidth;
-    });
-    window.addEventListener('mouseup', () => {
-      if (!dragging) return;
-      dragging = false;
-      resizer.classList.remove('dragging');
-      document.body.classList.remove('select-none');
-    });
+        $('protoCanvas').innerHTML = `
+          <div class="demo-ws">
+            <div class="demo-head">
+              <h2>示例工作台（共 ${state.items.length} 条）</h2>
+              <button type="button" class="demo-btn pri" id="btnNew">＋ 新建事项</button>
+            </div>
+            <div class="demo-toolbar">
+              <input class="demo-in" id="inKw" value="${esc(state.keyword)}" placeholder="搜索事项名称或负责人" style="width:240px" />
+              <select class="demo-sel" id="selSt">
+                <option value="all" ${state.status === 'all' ? 'selected' : ''}>全部状态</option>
+                <option value="pending" ${state.status === 'pending' ? 'selected' : ''}>待处理</option>
+                <option value="approved" ${state.status === 'approved' ? 'selected' : ''}>已通过</option>
+              </select>
+              ${(state.keyword || state.status !== 'all') ? `<button type="button" class="demo-btn" id="btnReset">重置</button>` : ''}
+            </div>
+            <div class="demo-card">
+              ${rows.length ? `
+                <table class="demo-tbl">
+                  <thead><tr><th>ID</th><th>事项名称</th><th>状态</th><th>负责人</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody>
+                    ${rows.map(it => `
+                      <tr>
+                        <td>${it.id}</td>
+                        <td>${esc(it.title)}</td>
+                        <td><span class="demo-tag ${it.status}">${STATUS_MAP[it.status]}</span></td>
+                        <td>${esc(it.owner)}</td>
+                        <td style="text-align:right">
+                          <button type="button" class="demo-btn" data-edit="${it.id}">编辑</button>
+                          ${it.status === 'pending' ? `<button type="button" class="demo-btn pri" data-approve="${it.id}">通过</button>` : ''}
+                          <button type="button" class="demo-btn err" data-del="${it.id}">删除</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              ` : `<div style="padding:48px;text-align:center;color:#64748b">${state.items.length ? '未找到匹配记录，请调整或重置筛选条件。' : '暂无事项，请点击右上角「新建事项」创建。'}</div>`}
+            </div>
+          </div>
+        `;
 
-    // 核心初始化（先跑通所有本地数据与交互，再隔离初始化外部 CDN 图标与流程图）
-    applyLayout();
-    renderTable();
-    try { if (window.lucide) lucide.createIcons(); } catch (e) {}
-    try { if (window.mermaid) mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose' }); } catch (e) {}
+        $('btnNew').onclick = () => {
+          state.drawer = { mode: 'create', id: null, draft: { title: '', owner: '' } };
+          renderDrawer();
+        };
+        const kwEl = $('inKw');
+        kwEl.oninput = e => {
+          const pos = e.target.selectionStart;
+          state.keyword = e.target.value;
+          renderMain();
+          const next = $('inKw');
+          if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (err) {} }
+        };
+        $('selSt').onchange = e => { state.status = e.target.value; renderMain(); };
+        const resetBtn = $('btnReset');
+        if (resetBtn) resetBtn.onclick = () => { state.keyword = ''; state.status = 'all'; renderMain(); };
+
+        $('protoCanvas').querySelectorAll('[data-edit]').forEach(b => {
+          b.onclick = () => {
+            const item = state.items.find(x => x.id === Number(b.dataset.edit));
+            if (!item) return;
+            state.drawer = { mode: 'edit', id: item.id, draft: { title: item.title, owner: item.owner } };
+            renderDrawer();
+          };
+        });
+        $('protoCanvas').querySelectorAll('[data-approve]').forEach(b => {
+          b.onclick = () => {
+            const item = state.items.find(x => x.id === Number(b.dataset.approve));
+            if (item) { item.status = 'approved'; renderMain(); toast('已标记为通过'); }
+          };
+        });
+        $('protoCanvas').querySelectorAll('[data-del]').forEach(b => {
+          b.onclick = () => { state.confirmId = Number(b.dataset.del); renderModal(); };
+        });
+      }
+
+      function renderDrawer() {
+        const layer = $('drawerLayer');
+        if (!state.drawer) { layer.innerHTML = ''; return; }
+        const d = state.drawer;
+        layer.innerHTML = `
+          <div class="demo-mask" id="drawerMask">
+            <div class="demo-drawer">
+              <div class="demo-phead">
+                <span>${d.mode === 'create' ? '新建事项' : '编辑事项 #' + d.id}</span>
+                <button type="button" class="demo-btn" id="btnCloseDrawer">×</button>
+              </div>
+              <div class="demo-pbody">
+                <div class="demo-fld"><label>事项名称</label><input class="demo-in" id="drTitle" value="${esc(d.draft.title)}" placeholder="请输入事项名称" /></div>
+                <div class="demo-fld"><label>负责人</label><input class="demo-in" id="drOwner" value="${esc(d.draft.owner)}" placeholder="请输入负责人姓名" /></div>
+              </div>
+              <div class="demo-pfoot">
+                ${d.mode === 'edit' ? `<button type="button" class="demo-btn err" id="btnDrawerDel" style="margin-right:auto">删除此事项</button>` : ''}
+                <button type="button" class="demo-btn" id="btnCancelDrawer">取消</button>
+                <button type="button" class="demo-btn pri" id="btnSaveDrawer">保存</button>
+              </div>
+            </div>
+          </div>
+        `;
+        $('drTitle').oninput = e => { d.draft.title = e.target.value; };
+        $('drOwner').oninput = e => { d.draft.owner = e.target.value; };
+        const close = () => { state.drawer = null; renderDrawer(); };
+        $('btnCloseDrawer').onclick = close;
+        $('btnCancelDrawer').onclick = close;
+        $('drawerMask').onclick = e => { if (e.target.id === 'drawerMask') close(); };
+        const delBtn = $('btnDrawerDel');
+        if (delBtn) delBtn.onclick = () => { state.confirmId = d.id; renderModal(); };
+        $('btnSaveDrawer').onclick = () => {
+          const title = d.draft.title.trim();
+          const owner = d.draft.owner.trim();
+          if (!title || !owner) { toast('请完整填写事项名称与负责人'); return; }
+          if (d.mode === 'edit') {
+            const target = state.items.find(x => x.id === d.id);
+            if (target) { target.title = title; target.owner = owner; }
+            toast('修改已保存');
+          } else {
+            const nextId = state.items.reduce((m, x) => Math.max(m, x.id), 100) + 1;
+            state.items.unshift({ id: nextId, title, owner, status: 'pending' });
+            toast('已新建事项');
+          }
+          state.drawer = null;
+          renderDrawer();
+          renderMain();
+        };
+      }
+
+      function renderModal() {
+        const layer = $('modalLayer');
+        if (!state.confirmId) { layer.innerHTML = ''; return; }
+        const target = state.items.find(x => x.id === state.confirmId);
+        if (!target) { state.confirmId = null; layer.innerHTML = ''; return; }
+        layer.innerHTML = `
+          <div class="demo-mask modal-layer" id="modalMask">
+            <div class="demo-modal">
+              <div class="demo-phead"><span>确认删除</span><button type="button" class="demo-btn" id="btnCloseModal">×</button></div>
+              <div class="demo-pbody">确定要删除「<strong>${esc(target.title)}</strong>」吗？删除后不可恢复。</div>
+              <div class="demo-pfoot">
+                <button type="button" class="demo-btn" id="btnCancelModal">取消</button>
+                <button type="button" class="demo-btn err" id="btnConfirmDel">确认删除</button>
+              </div>
+            </div>
+          </div>
+        `;
+        const close = () => { state.confirmId = null; renderModal(); };
+        $('btnCloseModal').onclick = close;
+        $('btnCancelModal').onclick = close;
+        $('modalMask').onclick = e => { if (e.target.id === 'modalMask') close(); };
+        $('btnConfirmDel').onclick = () => {
+          const delId = state.confirmId;
+          state.items = state.items.filter(x => x.id !== delId);
+          state.confirmId = null;
+          if (state.drawer && state.drawer.id === delId) { state.drawer = null; renderDrawer(); }
+          renderModal();
+          renderMain();
+          toast('已删除事项');
+        };
+      }
+
+      renderMain();
+    })();
   </script>
 </body>
 </html>
