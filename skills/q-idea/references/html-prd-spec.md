@@ -4,7 +4,7 @@
 
 ## 1. 整体架构（单 HTML 三合一 · 零顶栏污染 · 悬浮胶囊切换）
 
-**磁盘上只产出一个 `.html` 文件**（不再同步生成外部 `.spec.md` 双文件，也不再使用左右分栏、假顶栏、全局状态下拉框或 `data-req` 标注联动）。文件内聚三个职责彻底解耦的板块：
+**磁盘上只产出一个 `.html` 文件**（不再同步生成外部 `.spec.md` 双文件，也不再使用左右分栏、假顶栏、全局状态下拉框或 `data-req` 标注联动）。注：“单文件自包含”指**不依赖本地拆分的额外 JS/CSS/MD 文件**，单个 `.html` 可直接分发与双击打开，**绝不等价于禁止加载公共 CDN 运行时**（框架、组件库、样式引擎与 `marked`/`mermaid` 均允许且优先通过标准公共 CDN 加载）。文件内聚三个职责彻底解耦的板块：
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
@@ -67,14 +67,32 @@
 2. **记录级关联隔离**：每条主记录的子数据（如不同项目的单元、成员、授权子项、差异项）应按记录 ID 关联或按需克隆生成，**严禁所有行共用同一个写死的静态详情数组**（避免修改 A 记录子项导致 B 记录跟着变，或新增记录自带旧记录明细）。
 3. **真实 CRUD 与草稿隔离**：新建必须打开空草稿；编辑使用深拷贝草稿（取消关闭绝不污染原记录，保存才写回并刷新计数/分页）；所有可见搜索框、下拉框、高级筛选、重置与分页器必须真实参与过滤与切片计算。
 
-### 3.5 目标项目组件与视觉高保真还原
-- **模式 A（真实组件库运行时渲染 · 常规浏览器环境首选）**：当目标项目使用具备浏览器 UMD/CDN 包的组件库（如 Vue 3 + Naive UI / Element Plus / Ant Design Vue，或 React + Ant Design）且非离线环境时，引入对应框架与组件库运行时，注入从目标项目源码读取的真实 `themeOverrides` / 主题色与圆角配置，真实渲染组件。
-- **模式 B（1:1 Token + 组件级 CSS Skin 复刻）**：当目标项目使用无单文件 UMD 的体系（如 shadcn/ui、Tailwind v3/v4 自研组件、移动端/小程序）或处于离线/严格 CSP 环境时，原样提取项目真实 CSS 变量（色彩、圆角、边框、阴影、等宽数字 `tabular-nums`）与组件变体样式进行 1:1 高精度复刻（也可按需结合局部轻量组件挂载），严禁退化为粗糙的浏览器原生默认控件。
+### 3.5 目标项目组件与视觉高保真还原（模式 A 强制优先 · 严禁无故降级）
+
+> **选型硬门禁**：模式 A 与模式 B **不是平级二选一**，而是严格的优先级降级链。在用户未显式要求“离线可用 / 严禁外链 / 严格 CSP”的前提下，只要目标 UI 组件库具备浏览器可用 CDN 包，**必须执行模式 A**，**严禁**以“单文件自包含”“担心离线”或“UMD 挂载不直观”为由擅自降级为手写原生 CSS/DOM 皮肤，也不要擅自删除外壳模板自带的 `marked` / `mermaid` 渲染 CDN。
+
+- **模式 A（默认强制优先 · 真实组件库 + 样式引擎 CDN 运行时渲染）**：
+  - **适用范围**：目标项目使用具备浏览器 UMD/ESM CDN 包的 UI 组件库（如 Vue 3 + Naive UI / Element Plus / Ant Design Vue，或 React + Ant Design 等）。
+  - **搭配 Tailwind CSS 规则**：当目标项目采用「**UI 组件库 + Tailwind CSS**」组合（如 Naive UI + Tailwind CSS v4/v3）时，**完全属于模式 A**——必须同时引入组件库 CDN 与对应版本的 Tailwind 浏览器运行时 CDN（Tailwind v4 使用 `@tailwindcss/browser@4`，v3 使用 Play CDN），并将目标项目的 `@theme` / `:root` 变量与 `themeOverrides` 原样透传，**严禁因为项目用了 Tailwind 就借机退回模式 B 手写全套样式**。
+  - **主流栈模式 A 通用挂载速查**（避免因不确定 UMD 全局名而退回手写 DOM）：
+    | 目标技术栈 | 浏览器运行时引入要点（选用任意可靠公共 CDN） | 主题与挂载要点 |
+    | :--- | :--- | :--- |
+    | **Vue 3 + Naive UI** | `vue@3`（`vue.global.prod.js`）+ `naive-ui`（`dist/index.prod.js` 或官方 UMD 包） | 全局对象 `window.naive`，通过 `app.use(naive)` 注册；根组件包一层 `<n-config-provider :theme="theme" :theme-overrides="themeOverrides">` 并嵌套 `<n-message-provider>` / `<n-dialog-provider>` |
+    | **Vue 3 + Element Plus / Ant Design Vue** | `vue@3` + 对应组件库 `dist/index.full.min.js` 及配套 CSS | 通过 `app.use(ElementPlus)` / `app.use(antd)` 注册，使用 `<el-config-provider>` / `<a-config-provider>` 注入主题变量 |
+    | **React + Ant Design** | `react` + `react-dom` + `dayjs` + `antd` UMD | 使用 `<antd.ConfigProvider theme={{ token: ... }}>` 透传项目主题 Token |
+    | **叠加 Tailwind CSS** | v4：`@tailwindcss/browser@4`（支持 `<style type="text/tailwindcss">` 声明 `@theme`）；v3：Play CDN + `tailwind.config` | 与上述 UI 组件库共存时仅负责布局、间距与自定义语义类，组件本体由真实组件库渲染 |
+- **模式 B（仅限硬前提回落 · 1:1 Token + 组件级 CSS Skin 复刻）**：
+  - **仅当满足以下任一硬前提时才允许使用**：
+    1. 目标组件体系**本身无单文件浏览器运行时**（如 shadcn/ui、Radix 源码级组件、无 UI 库的纯自研组件、小程序或原生移动端）；
+    2. 用户或运行环境**显式要求离线打开 / 零外链 / 严格 CSP**；
+    3. 目标需求无 GUI（纯后端 / CLI / SDK 流程与契约看板）。
+  - 执行模式 B 时，原样提取项目真实 CSS 变量（色彩、圆角、边框、阴影、等宽数字 `tabular-nums`）与组件变体样式进行 1:1 高精度复刻，严禁退化为粗糙的浏览器原生默认控件。
 
 ### 3.6 交付前强制脚本与交互审计
-交付前**必须**执行两步校验：
-1. 提取 HTML 内所有内联 `<script>`（排除 `type="text/markdown"` 数据块）运行 `node --check`，确保零语法错误；
-2. 逐项排查：无漏绑事件的裸按钮、无静态 `value` 假输入框、所有筛选条件与分页器真实生效、二级弹窗不会顶掉底层抽屉、无仅弹 `toast` 不更新状态的伪交互。
+交付前**必须**执行三步校验：
+1. 提取 HTML 内所有内联 `<script>`（排除 `type="text/markdown"` 与 `type="text/tailwindcss"` 等非 JS 块）运行 `node --check`，确保零语法错误；
+2. **模式 A 运行时核验**：若目标技术栈具备浏览器 CDN 组件库（及 Tailwind 等样式引擎）且用户未要求离线，确认 HTML `<head>` 已真实引入并挂载对应运行时与主题配置，未擅自降级为手写原生 CSS/DOM 皮肤；
+3. 逐项排查：无漏绑事件的裸按钮、无静态 `value` 假输入框、所有筛选条件与分页器真实生效、二级弹窗不会顶掉底层抽屉、无仅弹 `toast` 不更新状态的伪交互。
 
 ## 4. 双原生 Markdown 文档与一键导出规范
 
